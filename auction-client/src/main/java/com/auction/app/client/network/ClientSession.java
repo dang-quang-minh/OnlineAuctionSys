@@ -144,6 +144,7 @@ public final class ClientSession {
         bidConsumer = null;
         bidResultConsumer = null;
         auctionEndedConsumer = null;
+        createAuctionConsumer = null;
         currentUserId = null;
         currentUserRole = null;
         currentUsername = null;
@@ -233,6 +234,14 @@ public final class ClientSession {
                     handleError("Phản hồi thao tác sản phẩm không hợp lệ.");
                 }
             }
+            case NetworkMessage.CREATE_AUCTION_RESULT,
+                    NetworkMessage.AUCTION_CREATE_RESULT -> {
+                if (message.getPayload() instanceof ProductResultDTO result
+                        && createAuctionConsumer != null) {
+                    createAuctionConsumer.accept(result);
+                    createAuctionConsumer = null;
+                } else {
+                    handleError("Phản hồi tạo phiên đấu giá không hợp lệ.");
                 }
             }
             default -> handleError("Server trả về message không được hỗ trợ.");
