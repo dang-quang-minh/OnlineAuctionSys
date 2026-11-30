@@ -2,23 +2,30 @@ package com.auction.app.client.controller;
 
 import com.auction.app.client.demoData.AuctionDtoMapper;
 import com.auction.app.client.demoModel.AuctionViewData;
-import com.auction.app.client.network.AuctionGateway;
+import com.auction.app.client.network.ClientSession;
+import com.auction.app.client.view.ThemeManager;
 import com.auction.app.client.view.ViewNavigator;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.CompletionException;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 public class MainPageController {
+    private Map<String, Double> auctionPrices = Map.of();
     @FXML
     private TableView<AuctionViewData> auctionTable;
     @FXML
@@ -90,22 +97,21 @@ public class MainPageController {
 
     private void refreshAuctions() {
         messageLabel.setText("Đang tải dữ liệu từ máy chủ...");
-        AuctionGateway.getInstance().requestAuctions()
-                .whenComplete((auctions, error) ->
-                        javafx.application.Platform.runLater(() -> {
-                            if (error != null) {
-                                messageLabel.setText("Không thể tải dữ liệu: "
-                                        + errorMessage(error));
-                            } else {
+        try {
+            ClientSession.getInstance().requestAuctions(
+                    auctions -> javafx.application.Platform.runLater(
+                            () -> {
+                                auctionPrices = auctions.stream().collect(Collectors.toMap(
+                                        auction -> auction.auctionId(),
+                                        auction -> auction.currentPrice(),
+                                        (first, second) -> second));
                                 showAuctions(AuctionDtoMapper.toViewData(auctions));
-                            }
-                        }));
-    }
-
-    private static String errorMessage(Throwable error) {
-        Throwable cause = error instanceof CompletionException && error.getCause() != null
-                ? error.getCause() : error;
-        return cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+                            }),
+                    error -> javafx.application.Platform.runLater(
+                            () -> messageLabel.setText(error)));
+        } catch (IOException | NumberFormatException exception) {
+            messageLabel.setText("Không thể tải dữ liệu: " + exception.getMessage());
+        }
     }
 
     private void showAuctions(List<AuctionViewData> auctions) {
@@ -119,12 +125,20 @@ public class MainPageController {
     }
 
     private void showAuction(AuctionViewData auction) {
-        messageLabel.setText(String.format(
-                "Phiên %s | %s | Người bán: %s | Giá khởi điểm: %s | "
-                        + "Giá hiện tại: %s | %d lượt trả giá | Kết thúc: %s | %s",
-                auction.getAuctionId(), auction.getProductName(), auction.getSeller(),
-                auction.getStartingPrice(), auction.getCurrentPrice(), auction.getBidCount(),
-                auction.getEndTime(), auction.getDescription()));
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource(
+                    "/com/auction/app/client/view/auction-room.fxml"));
+            Parent room = loader.load();
+            AuctionRoomController controller = loader.getController();
+            controller.openAuction(auction, auctionPrices.getOrDefault(
+                    auction.getAuctionId(), Double.NEGATIVE_INFINITY));
+            Stage stage = (Stage) auctionTable.getScene().getWindow();
+            Scene scene = new Scene(room);
+            ThemeManager.applyCurrentTheme(scene);
+            stage.setScene(scene);
+        } catch (IOException exception) {
+            messageLabel.setText("Không thể mở phòng đấu giá: " + exception.getMessage());
+        }
     }
     @FXML
     private void handleOpenSellerProducts(ActionEvent event) throws IOException {

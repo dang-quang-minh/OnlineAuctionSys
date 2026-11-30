@@ -1,6 +1,7 @@
 package com.auction.app.client.network;
 
 import com.auction.app.common.dto.AuctionDTO;
+import com.auction.app.common.dto.AuctionEndDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
@@ -31,8 +32,7 @@ public final class ClientSession {
     private volatile Consumer<RegisterResultDTO> registerConsumer;
     private volatile Consumer<List<AuctionDTO>> auctionConsumer;
     private volatile Consumer<BidDTO> bidConsumer;
-    private volatile Consumer<BidDTO> bidResultConsumer;
-    private volatile Consumer<NetworkMessage> auctionEndedConsumer;
+    private volatile Consumer<AuctionEndDTO> auctionEndConsumer;
     private volatile Consumer<String> errorConsumer;
     private volatile Consumer<List<ProductDetailDTO>> productListConsumer;
     private volatile Consumer<ProductResultDTO> productResultConsumer;
@@ -132,8 +132,8 @@ public final class ClientSession {
         bidConsumer = consumer;
     }
 
-    public void setAuctionEndedConsumer(Consumer<NetworkMessage> consumer) {
-        auctionEndedConsumer = consumer;
+    public void setAuctionEndConsumer(Consumer<AuctionEndDTO> consumer) {
+        auctionEndConsumer = consumer;
     }
 
     public void disconnect() {
@@ -142,8 +142,7 @@ public final class ClientSession {
         registerConsumer = null;
         auctionConsumer = null;
         bidConsumer = null;
-        bidResultConsumer = null;
-        auctionEndedConsumer = null;
+        auctionEndConsumer = null;
         createAuctionConsumer = null;
         currentUserId = null;
         currentUserRole = null;
@@ -195,21 +194,10 @@ public final class ClientSession {
                     bidConsumer.accept(bid);
                 }
             }
-            case NetworkMessage.BID_RESULT -> {
-                if (message.getPayload() instanceof BidDTO bid) {
-                    Consumer<BidDTO> consumer = bidResultConsumer;
-                    bidResultConsumer = null;
-                    if (consumer != null) {
-                        consumer.accept(bid);
-                    }
-                } else {
-                    handleError("Phản hồi đặt giá không hợp lệ.");
-                }
-            }
             case NetworkMessage.AUCTION_ENDED -> {
-                Consumer<NetworkMessage> consumer = auctionEndedConsumer;
-                if (consumer != null) {
-                    consumer.accept(message);
+                if (message.getPayload() instanceof AuctionEndDTO result
+                        && auctionEndConsumer != null) {
+                    auctionEndConsumer.accept(result);
                 }
             }
             case NetworkMessage.PRODUCT_LIST_RESULT -> {
@@ -234,12 +222,11 @@ public final class ClientSession {
                     handleError("Phản hồi thao tác sản phẩm không hợp lệ.");
                 }
             }
-            case NetworkMessage.CREATE_AUCTION_RESULT,
-                    NetworkMessage.AUCTION_CREATE_RESULT -> {
-                if (message.getPayload() instanceof ProductResultDTO result
-                        && createAuctionConsumer != null) {
-                    createAuctionConsumer.accept(result);
+            case NetworkMessage.CREATE_AUCTION_RESULT -> {
+                if (message.getPayload() instanceof ProductResultDTO result && createAuctionConsumer != null) {
+                    Consumer<ProductResultDTO> consumer = createAuctionConsumer;
                     createAuctionConsumer = null;
+                    consumer.accept(result);
                 } else {
                     handleError("Phản hồi tạo phiên đấu giá không hợp lệ.");
                 }

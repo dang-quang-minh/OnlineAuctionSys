@@ -1,8 +1,10 @@
 package com.auction.app.client.network;
 
 import com.auction.app.common.dto.LoginDTO;
+import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
 import java.io.ObjectInputStream;
@@ -18,6 +20,45 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientSessionTest {
+
+    @Test
+    void deliversCreateAuctionResponseToCaller() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread serverThread = new Thread(() -> {
+                try (Socket socket = server.accept()) {
+                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
+                    output.flush();
+                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
+                    NetworkMessage request = (NetworkMessage) input.readObject();
+                    assertEquals(NetworkMessage.CREATE_AUCTION, request.getType());
+                    output.writeObject(new NetworkMessage(NetworkMessage.CREATE_AUCTION_RESULT,
+                            new ProductResultDTO("auction-1", true, "created")));
+                    output.flush();
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            serverThread.start();
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port", Integer.toString(server.getLocalPort()));
+            CountDownLatch responseReady = new CountDownLatch(1);
+            AtomicReference<ProductResultDTO> response = new AtomicReference<>();
+            ClientSession session = ClientSession.getInstance();
+            try {
+                session.createAuction(new CreateAuctionRequestDTO("product-1", 10), result -> {
+                    response.set(result);
+                    responseReady.countDown();
+                }, error -> responseReady.countDown());
+                assertTrue(responseReady.await(2, TimeUnit.SECONDS));
+                assertEquals(new ProductResultDTO("auction-1", true, "created"), response.get());
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
+            }
+        }
+    }
 
     @Test
     void sendsLoginThroughClientNetworkAndReceivesServerResponse() throws Exception {
