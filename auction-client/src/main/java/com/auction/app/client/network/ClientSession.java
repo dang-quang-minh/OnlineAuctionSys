@@ -111,6 +111,16 @@ public final class ClientSession {
             String bidderId,
             double amount,
             Consumer<String> errorConsumer) throws IOException {
+        placeBidWithResult(auctionId, bidderId, amount, null, errorConsumer);
+    }
+
+    public void placeBidWithResult(
+            String auctionId,
+            String bidderId,
+            double amount,
+            Consumer<BidDTO> resultConsumer,
+            Consumer<String> errorConsumer) throws IOException {
+        this.bidResultConsumer = resultConsumer;
         this.errorConsumer = errorConsumer;
         connect();
         network.sendMessage(new NetworkMessage(
@@ -191,7 +201,8 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.PRODUCT_LIST_RESULT -> {
-                if (message.getPayload() instanceof List<?> values && productListConsumer != null) {
+                if (message.getPayload() instanceof List<?> values
+                        && productListConsumer != null) {
                     List<ProductDetailDTO> products = values.stream()
                             .filter(ProductDetailDTO.class::isInstance)
                             .map(ProductDetailDTO.class::cast)
@@ -203,7 +214,8 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.PRODUCT_RESULT -> {
-                if (message.getPayload() instanceof ProductResultDTO result && productResultConsumer != null) {
+                if (message.getPayload() instanceof ProductResultDTO result
+                        && productResultConsumer != null) {
                     productResultConsumer.accept(result);
                     productResultConsumer = null;
                 } else {

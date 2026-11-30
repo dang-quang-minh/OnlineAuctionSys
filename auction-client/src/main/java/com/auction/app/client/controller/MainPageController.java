@@ -41,8 +41,8 @@ public class MainPageController {
 
     @FXML
     private void initialize() {
-        String username = ClientSession.getInstance().getCurrentUsername();
-        String role = ClientSession.getInstance().getCurrentUserRole();
+        String username = AuctionGateway.getInstance().getCurrentUsername();
+        String role = AuctionGateway.getInstance().getCurrentUserRole();
         if (role != null) {
             String prefix = switch (role.toUpperCase(java.util.Locale.ROOT)) {
                 case "SELLER" -> "🏷 Người bán: ";
@@ -58,7 +58,8 @@ public class MainPageController {
             manageProductsButton.setVisible(isSeller);
             manageProductsButton.setManaged(isSeller);
         }
-        ClientSession.getInstance().setBidConsumer(
+
+        AuctionGateway.getInstance().setNewBidListener(
                 bid -> javafx.application.Platform.runLater(this::refreshAuctions));
         actionColumn.setCellFactory(column -> new TableCell<>() {
             private final Button viewButton = new Button("Xem");
@@ -85,7 +86,7 @@ public class MainPageController {
 
     @FXML
     private void handleLogout(ActionEvent event) throws IOException {
-        ClientSession.getInstance().disconnect();
+        AuctionGateway.getInstance().disconnect();
         ViewNavigator.open("login-view.fxml", (Node) event.getSource());
     }
 

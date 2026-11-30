@@ -13,7 +13,12 @@ public final class NetworkMessage implements Serializable {
     public static final String REGISTER = "REGISTER";
     public static final String REGISTER_RESULT = "REGISTER_RESULT";
     public static final String AUCTION_LIST = "AUCTION_LIST";
+    public static final String AUCTION_DETAIL = "AUCTION_DETAIL";
+    public static final String AUCTION_DETAIL_RESULT = "AUCTION_DETAIL_RESULT";
+    public static final String AUCTION_CREATE = "AUCTION_CREATE";
+    public static final String AUCTION_CREATE_RESULT = "AUCTION_CREATE_RESULT";
     public static final String PLACE_BID = "PLACE_BID";
+    public static final String BID_RESULT = "BID_RESULT";
     public static final String NEW_BID = "NEW_BID";
     public static final String AUCTION_ENDED = "AUCTION_ENDED";
     public static final String PRODUCT_LIST = "PRODUCT_LIST";
