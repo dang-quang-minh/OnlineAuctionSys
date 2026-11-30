@@ -4,16 +4,16 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane stylesheets="@styles.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.auction.app.client.controller.SellerProductController"
             prefWidth="980" prefHeight="620">
 
     <top>
-        <HBox spacing="12" alignment="CENTER_LEFT" style="-fx-padding: 14 20; -fx-border-color: #cccccc; -fx-border-width: 0 0 1 0;">
-            <Button text="← Quay lại trang chủ" onAction="#handleBack"/>
+        <HBox spacing="12" alignment="CENTER_LEFT" styleClass="top-bar">
+            <Button text="← Quay lại sàn đấu giá" onAction="#handleBack" styleClass="btn-secondary"/>
             <Label text="Quản lý kho sản phẩm của người bán" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
             <Region HBox.hgrow="ALWAYS"/>
-            <Button text="Tải lại danh sách" onAction="#handleRefresh"/>
+            <Button text="Tải lại danh sách" onAction="#handleRefresh" styleClass="btn-refresh"/>
         </HBox>
     </top>
 
@@ -23,7 +23,7 @@
             <VBox spacing="10">
                 <padding><Insets top="15" right="15" bottom="15" left="15"/></padding>
                 <Label text="Danh sách sản phẩm của bạn" style="-fx-font-weight: bold;"/>
-                <TableView fx:id="productTable" VBox.vgrow="ALWAYS">
+                <TableView fx:id="productTable" VBox.vgrow="ALWAYS" styleClass="table-view">
                     <columns>
                         <TableColumn fx:id="idColumn" text="Mã SP" prefWidth="110"/>
                         <TableColumn fx:id="typeColumn" text="Loại" prefWidth="90"/>
@@ -68,11 +68,19 @@
                 </VBox>
 
                 <HBox spacing="10" style="-fx-padding: 10 0 0 0;">
-                    <Button fx:id="createButton" text="Thêm mới" onAction="#handleCreate" style="-fx-font-weight: bold;"/>
-                    <Button fx:id="updateButton" text="Cập nhật" onAction="#handleUpdate" disable="true"/>
-                    <Button fx:id="deleteButton" text="Xóa" onAction="#handleDelete" disable="true"/>
-                    <Button text="Làm mới form" onAction="#handleClearForm"/>
+                    <Button fx:id="createButton" text="Thêm mới" onAction="#handleCreate" styleClass="btn-gold"/>
+                    <Button fx:id="updateButton" text="Cập nhật" onAction="#handleUpdate" disable="true" styleClass="btn-secondary"/>
+                    <Button fx:id="deleteButton" text="Xóa" onAction="#handleDelete" disable="true" styleClass="btn-danger"/>
+                    <Button text="Làm mới form" onAction="#handleClearForm" styleClass="btn-secondary"/>
                 </HBox>
+
+                <Separator style="-fx-padding: 6 0;"/>
+
+                <VBox spacing="6">
+                    <Label text="Đưa sản phẩm lên sàn đấu giá:" style="-fx-font-weight: bold; -fx-text-fill: #f59e0b;"/>
+                    <Button fx:id="openAuctionButton" text="🚀 Mở phiên đấu giá cho sản phẩm này"
+                            onAction="#handleCreateAuction" disable="true" styleClass="btn-gold" maxWidth="Infinity"/>
+                </VBox>
             </VBox>
         </SplitPane>
     </center>

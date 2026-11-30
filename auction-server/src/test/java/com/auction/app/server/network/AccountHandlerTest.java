@@ -20,7 +20,7 @@ class AccountHandlerTest {
         AccountHandler handler = new AccountHandler(service);
 
         NetworkMessage request = new NetworkMessage(
-                NetworkMessage.LOGIN, new LoginDTO("demo", "demo"));
+                NetworkMessage.LOGIN, new LoginDTO("admin", "admin123"));
         NetworkMessage response = handler.handle(request);
 
         assertNotNull(response);

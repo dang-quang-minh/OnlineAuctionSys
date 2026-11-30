@@ -98,8 +98,11 @@
 
             <!-- Hộp nhắc tài khoản mẫu -->
             <VBox spacing="3" style="-fx-background-color: rgba(125,125,125,0.08); -fx-padding: 8 12; -fx-background-radius: 8;">
-                <Label style="-fx-font-weight: 700; -fx-font-size: 11px;" text="💡 Tài khoản trải nghiệm:" />
-                <Label styleClass="text-muted" style="-fx-font-size: 11px;" text="• Bidder: demo / demo  • Seller: seller / demo" />
+                <Label style="-fx-font-weight: 700; -fx-font-size: 11px;" text="🛡 Tài khoản Quản trị viên:" />
+                <Label styleClass="text-muted" style="-fx-font-size: 11px;"
+                       text="• Admin: admin / admin123" />
+                <Label styleClass="text-muted" style="-fx-font-size: 11px;"
+                       text="(Người mua và Người bán vui lòng bấm Đăng ký tài khoản mới)" />
             </VBox>
         </VBox>
     </HBox>

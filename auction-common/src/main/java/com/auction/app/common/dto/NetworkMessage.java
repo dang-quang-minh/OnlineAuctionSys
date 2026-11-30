@@ -30,6 +30,12 @@ public final class NetworkMessage implements Serializable {
     public static final String ERROR = "ERROR";
     public static final String CREATE_AUCTION = "CREATE_AUCTION";
     public static final String CREATE_AUCTION_RESULT = "CREATE_AUCTION_RESULT";
+    public static final String USER_LOCK = "USER_LOCK";
+    public static final String USER_LOCK_RESULT = "USER_LOCK_RESULT";
+    public static final String USER_UNLOCK = "USER_UNLOCK";
+    public static final String USER_UNLOCK_RESULT = "USER_UNLOCK_RESULT";
+    public static final String AUCTION_CANCEL = "AUCTION_CANCEL";
+    public static final String AUCTION_CANCEL_RESULT = "AUCTION_CANCEL_RESULT";
 
     private final String type;
     private final Serializable payload;

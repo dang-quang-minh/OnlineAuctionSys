@@ -1,5 +1,6 @@
 package com.auction.app.server.network;
 
+import com.auction.app.common.dto.AuctionCreateDTO;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
@@ -163,14 +164,22 @@ final class ClientHandler implements Runnable, AutoCloseable {
             return;
         }
 
-        if (!(message.getPayload() instanceof CreateAuctionRequestDTO request)) {
+        final String productId;
+        final long durationMinutes;
+        if (message.getPayload() instanceof CreateAuctionRequestDTO req) {
+            productId = req.productId();
+            durationMinutes = req.durationMinutes();
+        } else if (message.getPayload() instanceof AuctionCreateDTO req) {
+            productId = req.productId();
+            durationMinutes = Math.max(1, req.durationSeconds() / 60);
+        } else {
             sendCreateAuctionResult(
                     responseType,
                     new ProductResultDTO(null, false, "Dữ liệu tạo phiên không hợp lệ."));
             return;
         }
 
-        if (request.durationMinutes() <= 0) {
+        if (durationMinutes <= 0) {
             sendCreateAuctionResult(
                     responseType,
                     new ProductResultDTO(
@@ -181,7 +190,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
 
         Product product =
-                productCatalogHandler.findOwnedProduct(request.productId(), seller);
+                productCatalogHandler.findOwnedProduct(productId, seller);
         if (product == null) {
             sendCreateAuctionResult(
                     responseType,
@@ -198,7 +207,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
                     .substring(0, 8)
                     .toUpperCase(Locale.ROOT);
             Instant endsAt = Instant.now()
-                    .plus(Duration.ofMinutes(request.durationMinutes()));
+                    .plus(Duration.ofMinutes(durationMinutes));
 
             Auction auction = new Auction(auctionId, product, seller, endsAt);
             auction.start();
@@ -241,10 +250,14 @@ final class ClientHandler implements Runnable, AutoCloseable {
     }
 
     private void closeStreams() {
-        ObjectInputStream currentInput = input;
-        ObjectOutputStream currentOutput = output;
-        input = null;
-        output = null;
+        ObjectInputStream currentInput;
+        ObjectOutputStream currentOutput;
+        synchronized (writeLock) {
+            currentInput = input;
+            currentOutput = output;
+            input = null;
+            output = null;
+        }
 
         try {
             if (currentInput != null) {

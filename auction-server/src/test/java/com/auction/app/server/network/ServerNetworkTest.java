@@ -26,7 +26,7 @@ class ServerNetworkTest {
                         new ObjectInputStream(socket.getInputStream());
 
                 output.writeObject(new NetworkMessage(
-                        NetworkMessage.LOGIN, new LoginDTO("demo", "demo")));
+                        NetworkMessage.LOGIN, new LoginDTO("admin", "admin123")));
                 output.flush();
 
                 Object response = input.readObject();
@@ -35,6 +35,30 @@ class ServerNetworkTest {
                 assertEquals(NetworkMessage.LOGIN_RESULT, message.getType());
                 assertEquals(new LoginResultDTO(true, "Đăng nhập thành công."),
                         message.getPayload());
+            }
+        }
+    }
+
+    @Test
+    void returnsErrorForNonExistentAuctionDetail() throws Exception {
+        try (ServerNetwork server = new ServerNetwork(0)) {
+            server.start();
+
+            try (Socket socket = new Socket("localhost", server.getPort())) {
+                ObjectOutputStream output =
+                        new ObjectOutputStream(socket.getOutputStream());
+                output.flush();
+                ObjectInputStream input =
+                        new ObjectInputStream(socket.getInputStream());
+
+                output.writeObject(new NetworkMessage(
+                        NetworkMessage.AUCTION_DETAIL, "non-existent-id"));
+                output.flush();
+
+                Object response = input.readObject();
+                assertTrue(response instanceof NetworkMessage);
+                NetworkMessage message = (NetworkMessage) response;
+                assertEquals(NetworkMessage.ERROR, message.getType());
             }
         }
     }

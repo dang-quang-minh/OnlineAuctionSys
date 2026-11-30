@@ -26,14 +26,6 @@ class AccountServiceTest {
         assertTrue(adminResult.success());
         assertEquals("ADMIN", adminResult.role());
         assertNotNull(adminResult.userId());
-
-        LoginResultDTO demoResult = service.login(new LoginDTO("demo", "demo"));
-        assertTrue(demoResult.success());
-        assertEquals("BIDDER", demoResult.role());
-
-        LoginResultDTO sellerResult = service.login(new LoginDTO("seller", "demo"));
-        assertTrue(sellerResult.success());
-        assertEquals("SELLER", sellerResult.role());
     }
 
     @Test
@@ -101,17 +93,20 @@ class AccountServiceTest {
     void registerWithDuplicateUsernameFails() {
         AccountService service = new AccountService();
 
-        // Thử đăng ký với tên demo đã có sẵn
-        RegisterRequestDTO request = new RegisterRequestDTO(
-                "demo", "demo2@example.com", "newpass", "BIDDER");
-        RegisterResultDTO result = service.register(request);
+        RegisterRequestDTO request1 = new RegisterRequestDTO(
+                "firstuser", "first@example.com", "pass123", "BIDDER");
+        assertTrue(service.register(request1).success());
+
+        RegisterRequestDTO request2 = new RegisterRequestDTO(
+                "firstuser", "demo2@example.com", "newpass123", "BIDDER");
+        RegisterResultDTO result = service.register(request2);
 
         assertFalse(result.success());
         assertEquals("Tên đăng nhập đã tồn tại.", result.message());
 
         // Kiểm tra không phân biệt hoa thường
         RegisterRequestDTO requestUpper = new RegisterRequestDTO(
-                "DEMO", "demo3@example.com", "newpass", "BIDDER");
+                "FIRSTUSER", "demo3@example.com", "newpass123", "BIDDER");
         assertFalse(service.register(requestUpper).success());
     }
 
@@ -178,13 +173,15 @@ class AccountServiceTest {
     void lockedUserCannotLoginUntilUnlocked() {
         AccountService service = new AccountService();
 
-        assertTrue(service.lockUser("demo"));
-        LoginResultDTO failedLogin = service.login(new LoginDTO("demo", "demo"));
+        service.register(new RegisterRequestDTO("lock_target", "t@test.com", "pass123", "BIDDER"));
+
+        assertTrue(service.lockUser("lock_target"));
+        LoginResultDTO failedLogin = service.login(new LoginDTO("lock_target", "pass123"));
         assertFalse(failedLogin.success());
         assertEquals("Tài khoản của bạn đã bị khóa bởi quản trị viên.", failedLogin.message());
 
-        assertTrue(service.unlockUser("demo"));
-        LoginResultDTO successLogin = service.login(new LoginDTO("demo", "demo"));
+        assertTrue(service.unlockUser("lock_target"));
+        LoginResultDTO successLogin = service.login(new LoginDTO("lock_target", "pass123"));
         assertTrue(successLogin.success());
 
         assertFalse(service.lockUser("nonexistent"));

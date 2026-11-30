@@ -29,9 +29,35 @@ public class AccountHandler {
         return switch (message.getType()) {
             case NetworkMessage.LOGIN -> handleLogin(message);
             case NetworkMessage.REGISTER -> handleRegister(message);
+            case NetworkMessage.USER_LOCK -> handleLockUser(message);
+            case NetworkMessage.USER_UNLOCK -> handleUnlockUser(message);
             default -> new NetworkMessage(
                     NetworkMessage.ERROR, "Loại thông điệp tài khoản không hỗ trợ: " + message.getType());
         };
+    }
+
+    private NetworkMessage handleLockUser(NetworkMessage message) {
+        if (!(message.getPayload() instanceof String username) || username.isBlank()) {
+            return new NetworkMessage(NetworkMessage.ERROR, "Tên tài khoản không hợp lệ.");
+        }
+        boolean success = accountService.lockUser(username);
+        return new NetworkMessage(
+                NetworkMessage.USER_LOCK_RESULT,
+                new RegisterResultDTO(success, success
+                        ? "Đã khóa tài khoản " + username + " thành công."
+                        : "Không tìm thấy tài khoản: " + username));
+    }
+
+    private NetworkMessage handleUnlockUser(NetworkMessage message) {
+        if (!(message.getPayload() instanceof String username) || username.isBlank()) {
+            return new NetworkMessage(NetworkMessage.ERROR, "Tên tài khoản không hợp lệ.");
+        }
+        boolean success = accountService.unlockUser(username);
+        return new NetworkMessage(
+                NetworkMessage.USER_UNLOCK_RESULT,
+                new RegisterResultDTO(success, success
+                        ? "Đã mở khóa tài khoản " + username + " thành công."
+                        : "Không tìm thấy tài khoản: " + username));
     }
 
     private NetworkMessage handleLogin(NetworkMessage message) {

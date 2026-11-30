@@ -88,7 +88,7 @@
 
                 <VBox spacing="5">
                     <Label styleClass="field-label" text="MẬT KHẨU" />
-                    <PasswordField fx:id="passwordField" promptText="Tối thiểu 6 ký tự" />
+                    <PasswordField fx:id="passwordField" promptText="Tối thiểu 6 ký tự (không dấu cách)" />
                 </VBox>
 
                 <VBox spacing="5">
