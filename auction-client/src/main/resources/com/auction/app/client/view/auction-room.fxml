@@ -19,7 +19,6 @@
     <Label text="Giá hiện tại" />
     <Label fx:id="priceLabel" style="-fx-font-size: 25; -fx-font-weight: bold;" />
     <HBox spacing="10">
-        <TextField fx:id="bidderField" promptText="Mã người đấu giá" />
         <TextField fx:id="amountField" promptText="Giá muốn đặt" />
         <Button fx:id="bidButton" text="Đặt giá" onAction="#placeBid" />
     </HBox>

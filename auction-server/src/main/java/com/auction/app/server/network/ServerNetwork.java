@@ -4,6 +4,7 @@ import com.auction.app.common.dto.AuctionDTO;
 import com.auction.app.common.dto.NetworkMessage;
 import com.auction.app.common.model.Auction;
 import com.auction.app.server.service.AuctionManager;
+
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
 import com.auction.app.common.observer.Observer;
 
 /**
@@ -24,6 +26,8 @@ public final class ServerNetwork implements AutoCloseable {
 
     private final int requestedPort;
     private final AuctionManager auctionManager;
+    private final AccountHandler accountHandler;
+    private final ProductCatalogHandler productCatalogHandler;
     private final ExecutorService clientExecutor;
     private final Set<ClientHandler> clients = ConcurrentHashMap.newKeySet();
     private final Observer networkObserver = this::broadcast;
@@ -33,27 +37,58 @@ public final class ServerNetwork implements AutoCloseable {
     private Thread acceptThread;
 
     /**
-     * Tạo server dùng AuctionManager dùng chung của ứng dụng.
+     * Tạo server dùng AuctionManager và AccountService mặc định của ứng dụng.
      *
      * @param port cổng lắng nghe, hoặc 0 để hệ điều hành cấp cổng trống
      */
     public ServerNetwork(int port) {
-        this(port, AuctionManager.getInstance());
+        this(port, AuctionManager.getInstance(),
+                new AccountHandler(new com.auction.app.server.service.AccountService()),
+                new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
+                }));
+
     }
 
     /**
      * Constructor cho ứng dụng và kiểm thử có thể cung cấp manager riêng.
      *
-     * @param port cổng lắng nghe
+     * @param port           cổng lắng nghe
      * @param auctionManager manager xử lý nghiệp vụ
      */
     public ServerNetwork(int port, AuctionManager auctionManager) {
+        this(port, auctionManager,
+                new AccountHandler(new com.auction.app.server.service.AccountService()),
+                new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
+                }));
+    }
+
+    public ServerNetwork(int port, AuctionManager auctionManager, AccountHandler accountHandler) {
+        this(port, auctionManager, accountHandler,
+                new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
+                }));
+    }
+
+    /**
+     * Constructor cung cấp đầy đủ cả AuctionManager và AccountHandler.
+     *
+     * @param port           cổng lắng nghe
+     * @param auctionManager manager xử lý nghiệp vụ
+     * @param accountHandler handler xử lý tài khoản
+     */
+    public ServerNetwork(int port,
+                         AuctionManager auctionManager,
+                         AccountHandler accountHandler,
+                         ProductCatalogHandler productCatalogHandler) {
         if (port < 0 || port > 65535) {
             throw new IllegalArgumentException("Cổng phải nằm trong khoảng 0-65535.");
         }
         this.requestedPort = port;
         this.auctionManager = java.util.Objects.requireNonNull(
                 auctionManager, "auctionManager");
+        this.accountHandler = java.util.Objects.requireNonNull(
+                accountHandler, "accountHandler");
+        this.productCatalogHandler = java.util.Objects.requireNonNull(
+                productCatalogHandler, "productCatalogHandler");
         this.clientExecutor = Executors.newCachedThreadPool(task -> {
             Thread thread = new Thread(task, "auction-client-handler");
             thread.setDaemon(true);
@@ -98,7 +133,12 @@ public final class ServerNetwork implements AutoCloseable {
             try {
                 Socket socket = serverSocket.accept();
                 ClientHandler handler = new ClientHandler(
-                        socket, auctionManager, this::removeClient, this::addClient);
+                        socket,
+                        auctionManager,
+                        accountHandler,
+                        productCatalogHandler,
+                        this::removeClient,
+                        this::addClient);
                 clientExecutor.execute(handler);
             } catch (IOException exception) {
                 if (running) {

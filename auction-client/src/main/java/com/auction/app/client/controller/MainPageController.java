@@ -3,6 +3,7 @@ package com.auction.app.client.controller;
 import com.auction.app.client.demoData.AuctionDtoMapper;
 import com.auction.app.client.demoModel.AuctionViewData;
 import com.auction.app.client.network.ClientSession;
+import com.auction.app.client.view.ThemeManager;
 import com.auction.app.client.view.ViewNavigator;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -33,16 +34,37 @@ public class MainPageController {
     private Label welcomeLabel;
     @FXML
     private Label messageLabel;
+    @FXML
+    private Label openAuctionsCountLabel;
+    @FXML
+    private Button manageProductsButton;
 
     @FXML
     private void initialize() {
-        welcomeLabel.setText("Dữ liệu từ máy chủ");
+        String username = ClientSession.getInstance().getCurrentUsername();
+        String role = ClientSession.getInstance().getCurrentUserRole();
+        if (role != null) {
+            String prefix = switch (role.toUpperCase(java.util.Locale.ROOT)) {
+                case "SELLER" -> "🏷 Người bán: ";
+                case "ADMIN" -> "🛡 Quản trị: ";
+                default -> "👤 Người mua: ";
+            };
+            welcomeLabel.setText(prefix + (username != null ? username : "") + " [" + role + "]");
+        } else {
+            welcomeLabel.setText("Dữ liệu từ máy chủ");
+        }
+        boolean isSeller = "SELLER".equalsIgnoreCase(role);
+        if (manageProductsButton != null) {
+            manageProductsButton.setVisible(isSeller);
+            manageProductsButton.setManaged(isSeller);
+        }
         ClientSession.getInstance().setBidConsumer(
                 bid -> javafx.application.Platform.runLater(this::refreshAuctions));
         actionColumn.setCellFactory(column -> new TableCell<>() {
             private final Button viewButton = new Button("Xem");
 
             {
+                viewButton.getStyleClass().add("btn-action-table");
                 viewButton.setOnAction(event -> showAuction(getTableView()
                         .getItems().get(getIndex())));
             }
@@ -67,6 +89,11 @@ public class MainPageController {
         ViewNavigator.open("login-view.fxml", (Node) event.getSource());
     }
 
+    @FXML
+    private void handleToggleTheme(ActionEvent event) {
+        com.auction.app.client.view.ThemeManager.toggleTheme(((Node) event.getSource()).getScene());
+    }
+
     private void refreshAuctions() {
         messageLabel.setText("Đang tải dữ liệu từ máy chủ...");
         try {
@@ -88,6 +115,9 @@ public class MainPageController {
 
     private void showAuctions(List<AuctionViewData> auctions) {
         auctionTable.setItems(FXCollections.observableArrayList(auctions));
+        if (openAuctionsCountLabel != null) {
+            openAuctionsCountLabel.setText(String.valueOf(auctions.size()));
+        }
         messageLabel.setText(auctions.isEmpty()
                 ? "Máy chủ chưa có phiên đấu giá đang hoạt động."
                 : "Đang hiển thị " + auctions.size() + " phiên từ máy chủ.");
@@ -102,9 +132,15 @@ public class MainPageController {
             controller.openAuction(auction, auctionPrices.getOrDefault(
                     auction.getAuctionId(), Double.NEGATIVE_INFINITY));
             Stage stage = (Stage) auctionTable.getScene().getWindow();
-            stage.setScene(new Scene(room));
+            Scene scene = new Scene(room);
+            ThemeManager.applyCurrentTheme(scene);
+            stage.setScene(scene);
         } catch (IOException exception) {
             messageLabel.setText("Không thể mở phòng đấu giá: " + exception.getMessage());
         }
+    }
+    @FXML
+    private void handleOpenSellerProducts(ActionEvent event) throws IOException {
+        ViewNavigator.open("seller-product-view.fxml", (Node) event.getSource());
     }
 }

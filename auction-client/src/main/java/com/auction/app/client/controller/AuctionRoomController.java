@@ -27,7 +27,6 @@ public class AuctionRoomController {
     @FXML private Label statusLabel;
     @FXML private Label priceLabel;
     @FXML private Label messageLabel;
-    @FXML private TextField bidderField;
     @FXML private TextField amountField;
     @FXML private Button bidButton;
 
@@ -45,7 +44,11 @@ public class AuctionRoomController {
         priceLabel.setText(auction.getCurrentPrice());
         latestPrice = currentPrice;
         statusLabel.setText(auction.getStatus());
-        bidButton.setDisable(!"ĐANG DIỄN RA".equals(auction.getStatus()));
+        boolean bidder = "BIDDER".equalsIgnoreCase(ClientSession.getInstance().getCurrentUserRole());
+        bidButton.setDisable(!"ĐANG DIỄN RA".equals(auction.getStatus()) || !bidder);
+        if (!bidder) {
+            messageLabel.setText("Chỉ tài khoản người mua mới có thể đặt giá.");
+        }
         ClientSession.getInstance().setBidConsumer(
                 bid -> Platform.runLater(() -> handleBid(bid)));
         ClientSession.getInstance().setAuctionEndConsumer(result -> Platform.runLater(() -> {
@@ -86,9 +89,13 @@ public class AuctionRoomController {
 
     @FXML
     private void placeBid() {
-        String bidderId = bidderField.getText().trim();
-        if (bidderId.isEmpty()) {
-            messageLabel.setText("Vui lòng nhập mã người đấu giá.");
+        String bidderId = ClientSession.getInstance().getCurrentUserId();
+        if (bidderId == null || bidderId.isBlank()) {
+            messageLabel.setText("Vui lòng đăng nhập để đặt giá.");
+            return;
+        }
+        if (!"BIDDER".equalsIgnoreCase(ClientSession.getInstance().getCurrentUserRole())) {
+            messageLabel.setText("Chỉ tài khoản người mua mới có thể đặt giá.");
             return;
         }
         final double amount;
