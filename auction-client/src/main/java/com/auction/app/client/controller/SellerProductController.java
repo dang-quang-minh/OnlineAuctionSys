@@ -74,6 +74,8 @@ public class SellerProductController {
     @FXML
     private Button deleteButton;
     @FXML
+    private Button openAuctionButton;
+    @FXML
     private Label statusLabel;
 
     private ProductDetailDTO selectedProduct;
@@ -150,6 +152,9 @@ public class SellerProductController {
         createButton.setDisable(true);
         updateButton.setDisable(false);
         deleteButton.setDisable(false);
+        if (openAuctionButton != null) {
+            openAuctionButton.setDisable(false);
+        }
     }
 
     @FXML
@@ -169,6 +174,9 @@ public class SellerProductController {
         createButton.setDisable(false);
         updateButton.setDisable(true);
         deleteButton.setDisable(true);
+        if (openAuctionButton != null) {
+            openAuctionButton.setDisable(true);
+        }
     }
 
     @FXML

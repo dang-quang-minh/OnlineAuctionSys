@@ -48,12 +48,8 @@ public class AccountService {
     }
 
     private void seedDefaultAccounts() {
-        // Tài khoản Admin mặc định với mật khẩu đã mã hóa SHA-256
+        // Chỉ khởi tạo duy nhất tài khoản Admin mặc định hệ thống với mật khẩu mã hóa SHA-256
         registerUserInternal(new Admin("admin-001", "admin", User.hashPassword("admin123"), "admin@auction.com"));
-        // Tài khoản Demo Bidder cho tương thích kiểm thử
-        registerUserInternal(new Bidder("demo-bidder", "demo", User.hashPassword("demo"), "demo@auction.com"));
-        // Tài khoản Demo Seller
-        registerUserInternal(new Seller("seller-demo", "seller", User.hashPassword("demo"), "seller@example.com"));
     }
 
     private void registerUserInternal(User user) {
@@ -219,9 +215,7 @@ public class AccountService {
             AuctionDataSnapshot snapshot = storageRepository.load(storagePath);
             if (snapshot != null && snapshot.getUsers() != null) {
                 for (User user : snapshot.getUsers().values()) {
-                    if ("admin".equalsIgnoreCase(user.getUsername())
-                            || "demo".equalsIgnoreCase(user.getUsername())
-                            || "seller".equalsIgnoreCase(user.getUsername())) {
+                    if ("admin".equalsIgnoreCase(user.getUsername())) {
                         user.setActive(true);
                     }
                     registerUserInternal(user);

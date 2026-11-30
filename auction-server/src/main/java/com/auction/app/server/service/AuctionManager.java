@@ -213,6 +213,17 @@ public final class AuctionManager implements Subject, AutoCloseable {
         }
     }
 
+    /**
+     * Hủy một phiên đấu giá theo yêu cầu quản trị viên.
+     */
+    public void cancelAuction(String auctionId) {
+        ensureOpen();
+        Auction auction = getAuction(auctionId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên: " + auctionId));
+        auction.cancelByAdmin();
+        notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
+    }
+
     private static String requireAuctionId(String auctionId) {
         if (auctionId == null || auctionId.isBlank()) {
             throw new IllegalArgumentException("auctionId không được để trống.");

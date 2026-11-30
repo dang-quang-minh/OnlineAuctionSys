@@ -177,12 +177,26 @@ public class Auction implements Serializable {
     }
 
     // Phương thức giúp hủy phiên đấu giá
-    // (cần xem lại luồng chương trình)
     public void cancel() {
         lock.lock();
         try {
             if (status != AuctionStatus.FINISHED) {
                 throw new IllegalStateException("Chỉ phiên FINISHED mới có thể bị hủy.");
+            }
+            status = AuctionStatus.CANCELED;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Quản trị viên hủy phiên bất thường.
+     */
+    public void cancelByAdmin() {
+        lock.lock();
+        try {
+            if (status == AuctionStatus.PAID) {
+                throw new IllegalStateException("Phiên đã thanh toán thành công không thể bị hủy.");
             }
             status = AuctionStatus.CANCELED;
         } finally {

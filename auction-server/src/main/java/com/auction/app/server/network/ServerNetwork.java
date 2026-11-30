@@ -1,12 +1,18 @@
 package com.auction.app.server.network;
 
 import com.auction.app.common.dto.AuctionDTO;
+import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.exception.AuctionClosedException;
 import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.Auction;
+import com.auction.app.common.model.product.Art;
+import com.auction.app.common.model.product.Artifact;
+import com.auction.app.common.model.product.Product;
+import com.auction.app.common.model.product.Vehicle;
 import com.auction.app.common.observer.Observer;
 import com.auction.app.server.service.AuctionManager;
 import java.io.IOException;
@@ -14,6 +20,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -112,7 +119,11 @@ public final class ServerNetwork implements AutoCloseable {
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
+        dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
+        dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
+        dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
+        dispatcher.register(NetworkMessage.AUCTION_CANCEL, this::handleCancelAuction);
         dispatcher.register(NetworkMessage.PLACE_BID, this::handlePlaceBid);
 
         this.clientExecutor = Executors.newCachedThreadPool(task -> {
@@ -224,6 +235,56 @@ public final class ServerNetwork implements AutoCloseable {
         return new NetworkMessage(
                 NetworkMessage.AUCTION_LIST,
                 activeAuctionDtos(auctionManager));
+    }
+
+    private NetworkMessage handleAuctionDetail(NetworkMessage message) {
+        if (!(message.getPayload() instanceof String auctionId) || auctionId.isBlank()) {
+            return error("Payload AUCTION_DETAIL không hợp lệ.");
+        }
+        Optional<Auction> auctionOpt = auctionManager.getAuction(auctionId);
+        if (auctionOpt.isEmpty()) {
+            return error("Không tìm thấy phiên đấu giá: " + auctionId);
+        }
+        Auction auction = auctionOpt.get();
+        AuctionDTO auctionDto = new AuctionDTO(
+                auction.getAuctionId(),
+                auction.getProduct().getName(),
+                auction.getCurrentPrice(),
+                auction.getStatus(),
+                auction.getEndsAt());
+        Product product = auction.getProduct();
+        String artist = product instanceof Art art ? art.getArtist() : null;
+        String origin = product instanceof Artifact artifact ? artifact.getOrigin() : null;
+        Integer year = product instanceof Vehicle vehicle ? vehicle.getManufacturingYear() : null;
+        ProductDetailDTO productDetail = new ProductDetailDTO(
+                product.getId(),
+                product.getSellerId(),
+                product.getProductType(),
+                product.getName(),
+                product.getStartingPrice(),
+                artist,
+                origin,
+                year);
+        String sellerUsername = auction.getSeller() != null
+                ? auction.getSeller().getUsername()
+                : "unknown";
+        AuctionDetailDTO detail = new AuctionDetailDTO(auctionDto, productDetail, sellerUsername);
+        return new NetworkMessage(NetworkMessage.AUCTION_DETAIL_RESULT, detail);
+    }
+
+    private NetworkMessage handleCancelAuction(NetworkMessage message) {
+        if (!(message.getPayload() instanceof String auctionId) || auctionId.isBlank()) {
+            return error("Mã phiên không hợp lệ.");
+        }
+        try {
+            auctionManager.cancelAuction(auctionId);
+            return new NetworkMessage(
+                    NetworkMessage.AUCTION_CANCEL_RESULT,
+                    new com.auction.app.common.dto.ProductResultDTO(
+                            auctionId, true, "Đã hủy phiên " + auctionId + " thành công."));
+        } catch (Exception e) {
+            return error("Không thể hủy phiên: " + e.getMessage());
+        }
     }
 
     private NetworkMessage handlePlaceBid(NetworkMessage message) {

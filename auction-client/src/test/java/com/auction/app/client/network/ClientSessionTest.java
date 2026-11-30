@@ -1,16 +1,21 @@
 package com.auction.app.client.network;
 
-import com.auction.app.common.dto.LoginDTO;
+import com.auction.app.common.dto.AuctionDTO;
+import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
+import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.model.AuctionStatus;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -61,6 +66,38 @@ class ClientSessionTest {
     }
 
     @Test
+    void sendsAuctionDetailThroughClientNetworkAndReceivesResponse() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            CountDownLatch serverReady = new CountDownLatch(1);
+            Thread serverThread = new Thread(() -> serveAuctionDetail(server, serverReady));
+            serverThread.start();
+            assertTrue(serverReady.await(2, TimeUnit.SECONDS));
+
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port",
+                    Integer.toString(server.getLocalPort()));
+            CountDownLatch responseReady = new CountDownLatch(1);
+            AtomicReference<AuctionDetailDTO> response = new AtomicReference<>();
+            ClientSession session = ClientSession.getInstance();
+            try {
+                session.requestAuctionDetail("auc-1", result -> {
+                    response.set(result);
+                    responseReady.countDown();
+                }, error -> responseReady.countDown());
+                assertTrue(responseReady.await(2, TimeUnit.SECONDS));
+                AuctionDetailDTO detail = response.get();
+                assertEquals("auc-1", detail.auction().auctionId());
+                assertEquals("seller-1", detail.sellerUsername());
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
+            }
+        }
+    }
+
+    @Test
     void sendsLoginThroughClientNetworkAndReceivesServerResponse() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
             CountDownLatch serverReady = new CountDownLatch(1);
@@ -75,7 +112,7 @@ class ClientSessionTest {
             AtomicReference<LoginResultDTO> response = new AtomicReference<>();
             ClientSession session = ClientSession.getInstance();
             try {
-                session.login("demo", "demo", result -> {
+                session.login("admin", "admin123", result -> {
                     response.set(result);
                     responseReady.countDown();
                 }, message -> responseReady.countDown());
@@ -154,6 +191,30 @@ class ClientSessionTest {
             assertTrue(request.getPayload() instanceof LoginDTO);
             output.writeObject(new NetworkMessage(
                     NetworkMessage.LOGIN_RESULT, new LoginResultDTO(true, "ok")));
+            output.flush();
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static void serveAuctionDetail(
+            ServerSocket server,
+            CountDownLatch serverReady) {
+        serverReady.countDown();
+        try (Socket socket = server.accept()) {
+            ObjectOutputStream output =
+                    new ObjectOutputStream(socket.getOutputStream());
+            output.flush();
+            ObjectInputStream input =
+                    new ObjectInputStream(socket.getInputStream());
+            NetworkMessage request = (NetworkMessage) input.readObject();
+            assertEquals(NetworkMessage.AUCTION_DETAIL, request.getType());
+            AuctionDTO auction = new AuctionDTO("auc-1", "Product A", 1000.0, AuctionStatus.RUNNING, Instant.now());
+            ProductDetailDTO product = new ProductDetailDTO(
+                    "p1", "s1", "ART", "Product A", 1000.0, "Artist", null, null);
+            AuctionDetailDTO detail = new AuctionDetailDTO(auction, product, "seller-1");
+            output.writeObject(new NetworkMessage(
+                    NetworkMessage.AUCTION_DETAIL_RESULT, detail));
             output.flush();
         } catch (Exception exception) {
             throw new IllegalStateException(exception);

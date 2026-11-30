@@ -5,6 +5,7 @@
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.cell.PropertyValueFactory?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
@@ -39,8 +40,8 @@
             <Button mnemonicParsing="false" onAction="#handleRefresh"
                     styleClass="btn-refresh" text="🔄 Làm mới" />
 
-            <Button fx:id="manageProductsButton" managed="false"
-                    onAction="#handleOpenSellerProducts" text="Quản lý sản phẩm" visible="false"/>
+            <Button fx:id="manageProductsButton" managed="false" styleClass="btn-gold"
+                    onAction="#handleOpenSellerProducts" text="📦 Kho sản phẩm" visible="false"/>
 
             <!-- Nút đăng xuất -->
             <Button mnemonicParsing="false" onAction="#handleLogout"
@@ -88,8 +89,8 @@
                 </HBox>
             </HBox>
 
-            <!-- Tiêu đề danh sách phiên -->
-            <HBox alignment="CENTER_LEFT">
+            <!-- Tiêu đề danh sách phiên & Thanh công cụ tìm kiếm / Quản trị -->
+            <HBox alignment="CENTER_LEFT" spacing="12">
                 <VBox spacing="2">
                     <Label styleClass="section-heading"
                            text="DANH SÁCH CÁC PHIÊN ĐẤU GIÁ" />
@@ -97,6 +98,9 @@
                            text="Chọn một phiên để xem chi tiết hoặc thực hiện trả giá cạnh tranh" />
                 </VBox>
                 <Region HBox.hgrow="ALWAYS" />
+                <TextField fx:id="searchField" promptText="🔍 Tìm kiếm sản phẩm hoặc mã phiên..." prefWidth="280" />
+                <Button fx:id="adminManageUsersButton" managed="false" visible="false"
+                        text="🛡 Quản trị tài khoản" styleClass="btn-gold" onAction="#handleAdminManageUsers" />
             </HBox>
 
             <!-- Bảng danh sách phiên đấu giá -->
