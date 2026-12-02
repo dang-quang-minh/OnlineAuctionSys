@@ -3,9 +3,8 @@ package com.auction.app.common.dto;
 import java.io.Serializable;
 import java.util.List;
 
-/**
- * Thông tin chi tiết của một phiên đấu giá bao gồm cả thông tin phiên, sản phẩm, người bán và lịch sử đặt giá.
- */
+// Bản ghi dùng để đóng gói phiên đấu giá cùng với các thông tin liên quan (server -> client)
+
 public record AuctionDetailDTO(
         AuctionDTO auction,
         ProductDetailDTO product,

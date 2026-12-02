@@ -3,7 +3,8 @@ package com.auction.app.common.dto;
 import java.io.Serializable;
 import java.time.Instant;
 
-/** Kết quả cuối cùng của một phiên đấu giá đã kết thúc. */
+// Bản ghi dùng để đóng gói kết quả của phiên đấu giá (server -> client)
+
 public record AuctionEndDTO(String auctionId, String winnerBidderId,
                             double finalPrice, Instant endedAt) implements Serializable {
 }

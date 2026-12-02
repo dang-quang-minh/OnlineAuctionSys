@@ -17,6 +17,7 @@ public abstract class User implements Serializable {
     protected User(String id, String username, String password, String email) {
         this.id = Objects.requireNonNull(id, "id");
         this.username = Objects.requireNonNull(username, "username");
+        // Lớp tồn tại hàm để mã hóa mật khẩu nhưng lại không dùng, cần xem lại đoạn này *******************
         this.password = Objects.requireNonNull(password, "password");
         this.email = Objects.requireNonNull(email, "email");
         this.active = Boolean.TRUE;
@@ -58,8 +59,11 @@ public abstract class User implements Serializable {
             return null;
         }
         try {
+            // Tạo công cụ băm bằng thuật toán SHA-256
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            // Băm rawPassword bằng hàm digest và lưu vào mảng hash từ bảng mã UTF-8
             byte[] hash = md.digest(rawPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            // Ghép các cụm 8 bit thành một mã thập lục phân duy nhất
             StringBuilder hexString = new StringBuilder();
             for (byte b : hash) {
                 String hex = Integer.toHexString(0xff & b);
