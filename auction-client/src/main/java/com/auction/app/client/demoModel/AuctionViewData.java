@@ -20,7 +20,8 @@ public record AuctionViewData(
         int bidCount,
         Instant endsAt,
         String status,
-        String description) {
+        String description,
+        String winnerBidderId) {
     private static final DateTimeFormatter END_TIME_FORMAT = DateTimeFormatter
             .ofPattern("HH:mm, dd/MM/yyyy", Locale.forLanguageTag("vi-VN"))
             .withZone(ZoneId.systemDefault());
@@ -67,5 +68,9 @@ public record AuctionViewData(
 
     public String getAction() {
         return "Xem";
+    }
+
+    public String getWinnerBidderId() {
+        return winnerBidderId;
     }
 }

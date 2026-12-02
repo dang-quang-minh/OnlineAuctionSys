@@ -84,7 +84,7 @@ public class AuctionRoomController {
         statusLabel.setText(auction.getStatus());
 
         bidHistoryList.clear();
-        if (currentPrice > 0 && auction.getCurrentPrice() != null) {
+        if (currentPrice > 0 && auction.getStartingPrice() != null) {
             bidHistoryList.add(new BidEntry("--:--:--", "Khởi điểm", auction.getCurrentPrice()));
         }
 
@@ -161,6 +161,25 @@ public class AuctionRoomController {
                     productDetailLabel.setText("Năm SX: " + prod.manufacturingYear());
                 }
             }
+        }
+        bidHistoryList.clear();
+        if (detail.bids() != null) {
+            for (BidDTO bid : detail.bids()) {
+                String timeStr = TIME_FORMATTER.format(
+                        bid.bidTime() != null ? bid.bidTime() : Instant.now());
+                String amountStr = String.format(Locale.forLanguageTag("vi-VN"),
+                        "%,.0f đ", bid.amount());
+                bidHistoryList.add(0, new BidEntry(timeStr, bid.bidderId(), amountStr));
+            }
+        }
+        double startPrice = detail.product() != null
+                ? detail.product().startingPrice()
+                : 0;
+        String startPriceStr = startPrice > 0
+                ? String.format(Locale.forLanguageTag("vi-VN"), "%,.0f đ", startPrice)
+                : auction.getStartingPrice();
+        if (startPriceStr != null) {
+            bidHistoryList.add(new BidEntry("--:--:--", "Khởi điểm", startPriceStr));
         }
     }
 

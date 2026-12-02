@@ -130,7 +130,7 @@
                     <TableColumn prefWidth="110.0" text="TRẠNG THÁI">
                         <cellValueFactory><PropertyValueFactory property="status" /></cellValueFactory>
                     </TableColumn>
-                    <TableColumn fx:id="actionColumn" prefWidth="90.0" text="THAO TÁC">
+                    <TableColumn fx:id="actionColumn" minWidth="165.0" prefWidth="175.0" text="THAO TÁC">
                         <cellValueFactory><PropertyValueFactory property="action" /></cellValueFactory>
                     </TableColumn>
                 </columns>

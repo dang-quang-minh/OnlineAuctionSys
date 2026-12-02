@@ -16,6 +16,8 @@ import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.ProductUpdateDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.dto.PaymentRequestDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -42,6 +44,8 @@ public final class ClientSession {
     private volatile Consumer<ProductResultDTO> productResultConsumer;
     private Consumer<ProductResultDTO> createAuctionConsumer;
     private volatile Consumer<RegisterResultDTO> adminActionConsumer;
+    private Consumer<PaymentResultDTO> onPaymentSuccess;
+    private Consumer<String> onPaymentError;
 
     private volatile String currentUserId;
     private volatile String currentUserRole;
@@ -276,6 +280,15 @@ public final class ClientSession {
                     consumer.accept(result);
                 }
             }
+            case NetworkMessage.PAYMENT_RESULT -> {
+                if (message.getPayload() instanceof PaymentResultDTO result) {
+                    if (result.success() && onPaymentSuccess != null) {
+                        onPaymentSuccess.accept(result);
+                    } else if (!result.success() && onPaymentError != null) {
+                        onPaymentError.accept(result.message());
+                    }
+                }
+            }
             default -> handleError("Server trả về message không được hỗ trợ.");
         }
     }
@@ -334,6 +347,25 @@ public final class ClientSession {
         this.errorConsumer = onError;
         connect();
         network.sendMessage(new NetworkMessage(NetworkMessage.CREATE_AUCTION, request));
+    }
+
+    /**
+     * Gửi yêu cầu thanh toán phiên đấu giá lên server.
+     *
+     * @param auctionId ID phiên đấu giá cần thanh toán
+     * @param onSuccess callback nhận kết quả khi thanh toán thành công
+     * @param onError   callback nhận thông báo lỗi khi thanh toán thất bại
+     * @throws IOException nếu xảy ra lỗi gửi thông điệp qua socket
+     */
+    public void payAuction(
+            String auctionId,
+            Consumer<PaymentResultDTO> onSuccess,
+            Consumer<String> onError) throws IOException {
+        this.onPaymentSuccess = onSuccess;
+        this.onPaymentError = onError;
+        network.sendMessage(new NetworkMessage(
+                NetworkMessage.PAYMENT_REQUEST,
+                new PaymentRequestDTO(auctionId)));
     }
 
     public void createAuction(

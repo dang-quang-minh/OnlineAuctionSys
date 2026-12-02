@@ -209,7 +209,8 @@ class ClientSessionTest {
                     new ObjectInputStream(socket.getInputStream());
             NetworkMessage request = (NetworkMessage) input.readObject();
             assertEquals(NetworkMessage.AUCTION_DETAIL, request.getType());
-            AuctionDTO auction = new AuctionDTO("auc-1", "Product A", 1000.0, AuctionStatus.RUNNING, Instant.now());
+            AuctionDTO auction = new AuctionDTO("auc-1", "Product A", 1000.0,
+                    AuctionStatus.RUNNING, Instant.now(), "B0001");
             ProductDetailDTO product = new ProductDetailDTO(
                     "p1", "s1", "ART", "Product A", 1000.0, "Artist", null, null);
             AuctionDetailDTO detail = new AuctionDetailDTO(auction, product, "seller-1");

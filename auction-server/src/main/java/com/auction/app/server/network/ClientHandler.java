@@ -10,6 +10,8 @@ import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.service.AuctionManager;
+import com.auction.app.common.dto.PaymentRequestDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.ObjectInputStream;
@@ -88,6 +90,13 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
+    /**
+     * Điều phối các thông điệp nhận được từ client tới bộ xử lý tương ứng
+     * (quản lý danh mục sản phẩm, tạo phiên đấu giá, thanh toán hoặc dispatcher chung).
+     *
+     * @param message thông điệp mạng nhận được từ luồng đọc của client
+     * @throws IOException nếu xảy ra lỗi gửi phản hồi qua luồng ghi socket
+     */
     private void handle(NetworkMessage message) throws IOException {
         switch (message.getType()) {
             case NetworkMessage.PRODUCT_LIST,
@@ -100,6 +109,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
                  NetworkMessage.AUCTION_CREATE ->
                     handleCreateAuction(message);
 
+            case NetworkMessage.PAYMENT_REQUEST -> handlePayment(message);
             default -> {
                 NetworkMessage response = dispatcher.dispatch(message);
                 updateSessionUser(response);
@@ -110,6 +120,12 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
+    /**
+     * Cập nhật danh tính người dùng ({@code currentUser}) cho phiên kết nối hiện tại
+     * nếu phản hồi từ dispatcher là kết quả đăng nhập thành công.
+     *
+     * @param response thông điệp phản hồi vừa được xử lý từ {@link MessageDispatcher}
+     */
     private void updateSessionUser(NetworkMessage response) {
         if (response != null
                 && response.getPayload() instanceof LoginResultDTO loginResult
@@ -147,6 +163,12 @@ final class ClientHandler implements Runnable, AutoCloseable {
                         : message));
     }
 
+    /**
+     * Xác thực quyền bán hàng, kiểm tra dữ liệu đầu vào và khởi tạo phiên đấu giá mới
+     * cho sản phẩm thuộc quyền sở hữu của người bán, sau đó gửi kết quả về client.
+     *
+     * @param message thông điệp mạng chứa {@link CreateAuctionRequestDTO} hoặc {@link AuctionCreateDTO}
+     */
     private void handleCreateAuction(NetworkMessage message) {
         String responseType = NetworkMessage.AUCTION_CREATE.equals(message.getType())
                 ? NetworkMessage.AUCTION_CREATE_RESULT
@@ -227,6 +249,37 @@ final class ClientHandler implements Runnable, AutoCloseable {
                             false,
                             "Không thể tạo phiên: " + exception.getMessage()));
         }
+    }
+
+    /**
+     * Xác thực phiên đăng nhập và xử lý yêu cầu thanh toán từ client,
+     * sau đó gửi kết quả thanh toán về qua socket.
+     *
+     * @param message thông điệp mạng chứa {@link PaymentRequestDTO}
+     */
+    private void handlePayment(NetworkMessage message) {
+        //Xác thực phiên đăng nhập.
+        if (currentUser == null) {
+            send(new NetworkMessage(
+                    NetworkMessage.PAYMENT_RESULT,
+                    new PaymentResultDTO(null, false, "Vui lòng đăng nhập trước khi thanh toán.")));
+            return;
+        }
+
+        //Kiểm tra dữ liệu đầu vào.
+        if (!(message.getPayload() instanceof PaymentRequestDTO request)
+                || request.auctionId() == null
+                || request.auctionId().isBlank()) {
+            send(new NetworkMessage(
+                    NetworkMessage.PAYMENT_RESULT,
+                    new PaymentResultDTO(null, false, "Yêu cầu thanh toán không hợp lệ.")));
+            return;
+        }
+
+        //Ủy quyền xử lý và phản hồi kết quả.
+        PaymentResultDTO result =
+                auctionManager.processPayment(request.auctionId(), currentUser.getId());
+        send(new NetworkMessage(NetworkMessage.PAYMENT_RESULT, result));
     }
 
     private void sendCreateAuctionResult(
