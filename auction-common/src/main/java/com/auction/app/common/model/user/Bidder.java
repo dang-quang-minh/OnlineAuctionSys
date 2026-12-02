@@ -26,11 +26,13 @@ public class Bidder extends User {
         return true;
     }
 
+    // Ghi lại phiên đấu giá mà người dùng tham gia
     public synchronized void recordBid(Bid bid) {
         Objects.requireNonNull(bid, "bid cannot be null");
         placedBids.add(bid);
     }
 
+    // Lấy ra danh sách các phiên đấu giá mà người dùng đã tham gia
     public synchronized List<Bid> getPlacedBids() {
         return Collections.unmodifiableList(new ArrayList<>(placedBids));
     }

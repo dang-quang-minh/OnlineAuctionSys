@@ -21,6 +21,8 @@ public class Admin extends User {
         return true;
     }
 
+
+    // Cần phải có cơ chế kiểm tra sự tồn tại của người dùng trong hệ thống
     /**
      * Khóa tài khoản người dùng vi phạm.
      */
@@ -40,6 +42,8 @@ public class Admin extends User {
     /**
      * Kiểm tra quyền hủy phiên đấu giá bất thường của quản trị viên.
      */
+
+    // Chức năng cần được xem xét lại ************
     public boolean canCancelAuction(Auction auction) {
         return auction != null;
     }

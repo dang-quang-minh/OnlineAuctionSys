@@ -39,13 +39,18 @@ public final class NetworkMessage implements Serializable {
     public static final String PAYMENT_REQUEST = "PAYMENT_REQUEST";
     public static final String PAYMENT_RESULT = "PAYMENT_RESULT";
 
+    // Loại dữ liệu cần giao tiếp
     private final String type;
+
+    // Đối tượng tương ứng với loại dữ liệu type
     private final Serializable payload;
 
     public NetworkMessage(String type, Serializable payload) {
         this.type = Objects.requireNonNull(type, "type");
         this.payload = Objects.requireNonNull(payload, "payload");
     }
+
+    // Đảm bảo đối tượng không bị chỉnh sửa khi truyền dữ liệu
 
     public String getType() {
         return type;
