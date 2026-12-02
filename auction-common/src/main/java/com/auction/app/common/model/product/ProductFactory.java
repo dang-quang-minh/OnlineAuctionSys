@@ -14,7 +14,8 @@ public final class ProductFactory {
                                         Map<String, ?> attributes) {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(attributes, "attributes");
-        // 3 loại thông tin bổ sung cho từng loại sản phẩm: nghệ sĩ sáng tác cho Art, nguồn gốc cho Artifact, năm sản xuất cho Vehicle
+        // 3 loại thông tin bổ sung cho từng loại sản phẩm: nghệ sĩ sáng tác cho Art,
+        // nguồn gốc cho Artifact, năm sản xuất cho Vehicle
         return switch (type.trim().toUpperCase(Locale.ROOT)) {
             case "ART" -> new Art(
                     productId, sellerId, name, price, requiredAttribute(attributes, "artist", String.class));

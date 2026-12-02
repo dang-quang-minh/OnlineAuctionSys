@@ -1,7 +1,6 @@
 package com.auction.app.common.dto;
 
 import java.io.Serializable;
-import java.util.Objects;
 
 // Bản ghi giúp đóng gói kết quả đăng nhập của người dùng (server -> client)
 

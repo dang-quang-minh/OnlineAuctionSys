@@ -33,7 +33,7 @@ class ServerNetworkTest {
                 assertTrue(response instanceof NetworkMessage);
                 NetworkMessage message = (NetworkMessage) response;
                 assertEquals(NetworkMessage.LOGIN_RESULT, message.getType());
-                assertEquals(new LoginResultDTO(true, "Đăng nhập thành công."),
+                assertEquals(new LoginResultDTO(true, "Đăng nhập thành công.", "admin-001", "ADMIN"),
                         message.getPayload());
             }
         }
