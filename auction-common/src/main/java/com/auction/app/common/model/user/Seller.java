@@ -26,16 +26,19 @@ public class Seller extends User {
         return true;
     }
 
+    // Thêm sản phẩm vào kho
     public synchronized void addProduct(Product product) {
         Objects.requireNonNull(product, "product cannot be null");
         products.add(product);
     }
 
+    // Xóa sản phẩm ra khỏi kho
     public synchronized boolean removeProduct(String productId) {
         Objects.requireNonNull(productId, "productId cannot be null");
         return products.removeIf(product -> productId.equals(product.getId()));
     }
 
+    // Kiểm tra sản phẩm có thuộc quyền sở hữu của người bán không
     public synchronized boolean ownsProduct(String productId) {
         if (productId == null) {
             return false;
@@ -43,6 +46,7 @@ public class Seller extends User {
         return products.stream().anyMatch(product -> productId.equals(product.getId()));
     }
 
+    // Lấy ra danh sách sản phẩm của người bán
     public synchronized List<Product> getProducts() {
         return Collections.unmodifiableList(new ArrayList<>(products));
     }
