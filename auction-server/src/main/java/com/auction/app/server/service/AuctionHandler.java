@@ -46,7 +46,7 @@ public final class AuctionHandler {
         auction.start();
         manager.createAuction(auction);
         return new AuctionDTO(auction.getAuctionId(), product.getName(), auction.getCurrentPrice(),
-                auction.getStatus(), auction.getEndsAt());
+                auction.getStatus(), auction.getEndsAt(), auction.getWinnerBidderId());
     }
 
     /** Trả phiên để tầng mạng chuyển thành DTO đã thống nhất với Job 4. */

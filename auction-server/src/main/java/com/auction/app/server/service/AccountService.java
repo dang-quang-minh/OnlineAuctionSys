@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Pattern;
@@ -33,6 +33,7 @@ public class AccountService {
 
     private final ConcurrentMap<String, User> usersById = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, User> usersByUsername = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, AtomicInteger> roleCounters = new ConcurrentHashMap<>();
     private final StorageRepository storageRepository;
     private final String storagePath;
 
@@ -55,6 +56,44 @@ public class AccountService {
     private void registerUserInternal(User user) {
         usersById.put(user.getId(), user);
         usersByUsername.put(user.getUsername().toLowerCase(Locale.ROOT), user);
+    }
+
+    /**
+     * Sinh mã định danh người dùng theo tiền tố vai trò (ví dụ: BID-1001, SEL-1001)
+     * và tự động tiếp nối số thứ tự lớn nhất hiện có để tránh trùng lặp.
+     *
+     * @param role vai trò người dùng (BIDDER, SELLER, ADMIN)
+     * @return chuỗi ID duy nhất theo định dạng PREFIX-XXXX
+     */
+    private String generateUserId(String role) {
+        String prefix = switch (role == null ? "" : role.toUpperCase(Locale.ROOT)) {
+            case "BIDDER" -> "BID";
+            case "SELLER" -> "SEL";
+            case "ADMIN" -> "ADM";
+            default -> "USR";
+        };
+
+        AtomicInteger counter = roleCounters.computeIfAbsent(prefix, p -> {
+            int maxExisting = usersById.keySet().stream()
+                    .filter(id -> id.startsWith(p + "-"))
+                    .mapToInt(id -> {
+                        try {
+                            return Integer.parseInt(id.substring(p.length() + 1));
+                        } catch (NumberFormatException e) {
+                            return 1000;
+                        }
+                    })
+                    .max()
+                    .orElse(1000);
+            return new AtomicInteger(Math.max(1000, maxExisting));
+        });
+
+        String candidateId;
+        do {
+            candidateId = prefix + "-" + counter.incrementAndGet();
+        } while (usersById.containsKey(candidateId));
+
+        return candidateId;
     }
 
     /**
@@ -92,7 +131,7 @@ public class AccountService {
             return new RegisterResultDTO(false, "Tên đăng nhập đã tồn tại.");
         }
 
-        String userId = UUID.randomUUID().toString();
+        String userId = generateUserId(roleStr);
         String hashedPassword = User.hashPassword(password);
         User newUser;
         if ("SELLER".equals(roleStr)) {

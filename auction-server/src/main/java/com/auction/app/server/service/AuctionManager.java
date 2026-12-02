@@ -12,6 +12,8 @@ import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.user.User;
 import com.auction.app.common.observer.Observer;
 import com.auction.app.common.observer.Subject;
+import com.auction.app.common.dto.PaymentResultDTO;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -76,7 +78,9 @@ public final class AuctionManager implements Subject, AutoCloseable {
         return users.get(Objects.requireNonNull(id, "id"));
     }
 
-    /** Đăng ký phiên và lịch đóng; không ghi đè phiên có cùng ID. */
+    /**
+     * Đăng ký phiên và lịch đóng; không ghi đè phiên có cùng ID.
+     */
     public Auction createAuction(Auction auction) {
         Objects.requireNonNull(auction, "auction");
         String auctionId = requireAuctionId(auction.getAuctionId());
@@ -102,12 +106,16 @@ public final class AuctionManager implements Subject, AutoCloseable {
         return Optional.ofNullable(auctions.get(requireAuctionId(auctionId)));
     }
 
-    /** Snapshot độc lập với map nội bộ, giữ kiểu trả về của API cũ. */
+    /**
+     * Snapshot độc lập với map nội bộ, giữ kiểu trả về của API cũ.
+     */
     public ConcurrentHashMap<String, Auction> getAllAuctions() {
         return new ConcurrentHashMap<>(auctions);
     }
 
-    /** Snapshot không sửa được; chỉ lọc OPEN/RUNNING, không sao chép model. */
+    /**
+     * Snapshot không sửa được; chỉ lọc OPEN/RUNNING, không sao chép model.
+     */
     public Map<String, Auction> getActiveAuctions() {
         Map<String, Auction> activeAuctions = new HashMap<>();
         auctions.forEach((auctionId, auction) -> {
@@ -120,15 +128,39 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     /**
+     * Lấy danh sách các phiên đấu giá có thể hiển thị trên giao diện người dùng.
+     *
+     * <p>Bao gồm các phiên đang mở ({@link AuctionStatus#OPEN}), đang diễn ra
+     * ({@link AuctionStatus#RUNNING}), đã kết thúc chờ thanh toán
+     * ({@link AuctionStatus#FINISHED}) và đã thanh toán ({@link AuctionStatus#PAID});
+     * loại bỏ các phiên đã bị hủy hoặc không hợp lệ.</p>
+     *
+     * @return bản đồ bất biến ánh xạ mã phiên đấu giá tới đối tượng {@link Auction} tương ứng
+     */
+    public Map<String, Auction> getVisibleAuctions() {
+        Map<String, Auction> visibleAuctions = new HashMap<>();
+        auctions.forEach((auctionId, auction) -> {
+            AuctionStatus status = auction.getStatus();
+            if (status == AuctionStatus.OPEN
+                    || status == AuctionStatus.RUNNING
+                    || status == AuctionStatus.FINISHED
+                    || status == AuctionStatus.PAID) {
+                visibleAuctions.put(auctionId, auction);
+            }
+        });
+        return Map.copyOf(visibleAuctions);
+    }
+
+    /**
      * Một lần gọi model, một thông báo NEW_BID khi thành công.
      * Không đọc bid cuối từ lịch sử vì bid khác có thể được nhận đồng thời.
      * Lỗi từ model được truyền nguyên vẹn cho bên gọi, không phát event khi bid bị từ chối.
      *
-     * @throws InvalidBidException nếu giá không hợp lệ
-     * @throws AuctionClosedException nếu phiên không nhận bid hoặc đã tới hạn
+     * @throws InvalidBidException      nếu giá không hợp lệ
+     * @throws AuctionClosedException   nếu phiên không nhận bid hoặc đã tới hạn
      * @throws IllegalArgumentException nếu ID rỗng, không tồn tại, không khớp hoặc bidderId rỗng
-     * @throws NullPointerException nếu request hoặc bidderId là null
-     * @throws IllegalStateException nếu Manager đã dừng
+     * @throws NullPointerException     nếu request hoặc bidderId là null
+     * @throws IllegalStateException    nếu Manager đã dừng
      */
     public BidDTO processBid(String auctionId, BidRequestDTO request)
             throws InvalidBidException, AuctionClosedException {
@@ -224,6 +256,9 @@ public final class AuctionManager implements Subject, AutoCloseable {
         notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
     }
 
+    /**
+     * kiểm tra auctionId truyền vào có bị null hay chuỗi trắng hay không.
+     */
     private static String requireAuctionId(String auctionId) {
         if (auctionId == null || auctionId.isBlank()) {
             throw new IllegalArgumentException("auctionId không được để trống.");
@@ -231,6 +266,9 @@ public final class AuctionManager implements Subject, AutoCloseable {
         return auctionId;
     }
 
+    /**
+     * Kiểm tra xem server đang chạy hay đã gọi close()
+     */
     private void ensureOpen() {
         if (closed) {
             throw new IllegalStateException("AuctionManager đã dừng.");
@@ -244,6 +282,45 @@ public final class AuctionManager implements Subject, AutoCloseable {
                 closed = true;
                 scheduler.shutdownNow();
             }
+        }
+    }
+
+    /**
+     * Xử lý phiên thanh toán cho người thắng cuộc.
+     */
+    public PaymentResultDTO processPayment(String auctionId, String payerId) {
+        ensureOpen();
+        requireAuctionId(auctionId);
+        if (payerId == null || payerId.isBlank()) {
+            return new PaymentResultDTO(auctionId, false, "Bạn cần đăng nhập để thanh toán.");
+        }
+
+        Auction auction = getAuction(auctionId).orElse(null);
+        if (auction == null) {
+            return new PaymentResultDTO(auctionId, false, "Không tìm thấy phiên đấu giá: " + auctionId);
+        }
+
+        Optional<Bid> winningBid = auction.getWinningBid();
+        if (winningBid.isEmpty()) {
+            return new PaymentResultDTO(auctionId, false, "Phiên đấu giá không có người thắng cuộc.");
+        }
+
+        if (!payerId.equals(winningBid.get().getBidderId())) {
+            return new PaymentResultDTO(auctionId, false, "Chỉ người thắng đấu giá mới có quyền thanh toán.");
+        }
+
+        try {
+            auction.markPaid();
+            PaymentResultDTO result = new PaymentResultDTO(
+                    auctionId,
+                    true,
+                    "Thanh toán thành công phiên " + auctionId + "."
+            );
+            notifyObservers(new NetworkMessage(NetworkMessage.PAYMENT_RESULT, result));
+            notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
+            return result;
+        } catch (IllegalStateException exception) {
+            return new PaymentResultDTO(auctionId, false, exception.getMessage());
         }
     }
 }

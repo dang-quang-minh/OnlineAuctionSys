@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -251,7 +252,8 @@ public final class ServerNetwork implements AutoCloseable {
                 auction.getProduct().getName(),
                 auction.getCurrentPrice(),
                 auction.getStatus(),
-                auction.getEndsAt());
+                auction.getEndsAt(),
+                auction.getWinnerBidderId());
         Product product = auction.getProduct();
         String artist = product instanceof Art art ? art.getArtist() : null;
         String origin = product instanceof Artifact artifact ? artifact.getOrigin() : null;
@@ -268,7 +270,15 @@ public final class ServerNetwork implements AutoCloseable {
         String sellerUsername = auction.getSeller() != null
                 ? auction.getSeller().getUsername()
                 : "unknown";
-        AuctionDetailDTO detail = new AuctionDetailDTO(auctionDto, productDetail, sellerUsername);
+        List<BidDTO> bidHistory = auction.getBidHistory().stream()
+                .map(bid -> new BidDTO(
+                        bid.getBidId(),
+                        auction.getAuctionId(),
+                        bid.getBidderId(),
+                        bid.getAmount(),
+                        bid.getBidTime()))
+                .toList();
+        AuctionDetailDTO detail = new AuctionDetailDTO(auctionDto, productDetail, sellerUsername, bidHistory);
         return new NetworkMessage(NetworkMessage.AUCTION_DETAIL_RESULT, detail);
     }
 
@@ -362,13 +372,14 @@ public final class ServerNetwork implements AutoCloseable {
     static ArrayList<AuctionDTO> activeAuctionDtos(AuctionManager manager) {
         ArrayList<AuctionDTO> result = new ArrayList<>();
 
-        for (Auction auction : manager.getActiveAuctions().values()) {
+        for (Auction auction : manager.getVisibleAuctions().values()) {
             result.add(new AuctionDTO(
                     auction.getAuctionId(),
                     auction.getProduct().getName(),
                     auction.getCurrentPrice(),
                     auction.getStatus(),
-                    auction.getEndsAt()));
+                    auction.getEndsAt(),
+                    auction.getWinnerBidderId()));
         }
 
         return result;

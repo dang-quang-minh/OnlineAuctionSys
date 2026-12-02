@@ -36,6 +36,8 @@ public final class NetworkMessage implements Serializable {
     public static final String USER_UNLOCK_RESULT = "USER_UNLOCK_RESULT";
     public static final String AUCTION_CANCEL = "AUCTION_CANCEL";
     public static final String AUCTION_CANCEL_RESULT = "AUCTION_CANCEL_RESULT";
+    public static final String PAYMENT_REQUEST = "PAYMENT_REQUEST";
+    public static final String PAYMENT_RESULT = "PAYMENT_RESULT";
 
     private final String type;
     private final Serializable payload;

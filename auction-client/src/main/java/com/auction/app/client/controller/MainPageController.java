@@ -84,8 +84,13 @@ public class MainPageController {
 
         AuctionGateway.getInstance().setNewBidListener(
                 bid -> javafx.application.Platform.runLater(this::refreshAuctions));
+        AuctionGateway.getInstance().onAuctionEnded(
+                ended -> javafx.application.Platform.runLater(this::refreshAuctions));
+
+        String currentUserId = AuctionGateway.getInstance().getCurrentUserId();
         actionColumn.setCellFactory(column -> new TableCell<>() {
             private final Button viewButton = new Button("Xem");
+            private final Button payRowButton = new Button("Thanh toán");
             private final Button cancelButton = new Button("Hủy");
             private final HBox container = new HBox(6, viewButton);
 
@@ -94,21 +99,39 @@ public class MainPageController {
                 viewButton.setOnAction(event -> showAuction(getTableView()
                         .getItems().get(getIndex())));
 
+                payRowButton.getStyleClass().add("btn-action-table");
+                payRowButton.setOnAction(event -> confirmAndPay(
+                        getTableView().getItems().get(getIndex())));
+
                 cancelButton.getStyleClass().add("btn-logout");
                 cancelButton.setOnAction(event -> {
                     AuctionViewData selected = getTableView().getItems().get(getIndex());
                     handleCancelAuction(selected);
                 });
-
-                if (isAdmin) {
-                    container.getChildren().add(cancelButton);
-                }
             }
 
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
-                setGraphic(empty ? null : container);
+                if (empty || getIndex() < 0 || getIndex() >= getTableView().getItems().size()) {
+                    setGraphic(null);
+                    return;
+                }
+                AuctionViewData row = getTableView().getItems().get(getIndex());
+                container.getChildren().setAll(viewButton);
+
+                String status = row.getStatus() != null ? row.getStatus().trim() : "";
+                boolean isFinished = "FINISHED".equalsIgnoreCase(status)
+                        || "ĐÃ KẾT THÚC".equalsIgnoreCase(status);
+                boolean isWinner = currentUserId != null
+                        && currentUserId.equals(row.getWinnerBidderId());
+                if (isFinished && isWinner) {
+                    container.getChildren().add(payRowButton);
+                }
+                if (isAdmin) {
+                    container.getChildren().add(cancelButton);
+                }
+                setGraphic(container);
             }
         });
         refreshAuctions();
@@ -270,6 +293,45 @@ public class MainPageController {
             messageLabel.setText("Không thể mở phòng đấu giá: " + exception.getMessage());
         }
     }
+
+    /**
+     * Xác nhận và thực hiện thanh toán cho phiên đấu giá mà người dùng hiện tại đã thắng.
+     *
+     * <p>Hiển thị hộp thoại xác nhận thông tin sản phẩm và giá trúng thầu; nếu người dùng
+     * đồng ý, gửi yêu cầu thanh toán tới máy chủ, thông báo kết quả và làm mới danh sách phiên.</p>
+     *
+     * @param auction dữ liệu hiển thị của phiên đấu giá cần thanh toán
+     */
+    private void confirmAndPay(AuctionViewData auction) {
+        if (auction == null) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Xác nhận thanh toán");
+        confirm.setHeaderText("Thanh toán phiên: " + auction.getAuctionId());
+        confirm.setContentText("Xác nhận thanh toán cho sản phẩm \""
+                + auction.getProductName() + "\"?");
+
+        confirm.showAndWait().ifPresent(btn -> {
+            if (btn == ButtonType.OK) {
+                messageLabel.setText("Đang xử lý thanh toán...");
+                try {
+                    ClientSession.getInstance().payAuction(
+                            auction.getAuctionId(),
+                            res -> javafx.application.Platform.runLater(() -> {
+                                messageLabel.setText(res.message());
+                                refreshAuctions();
+                            }),
+                            err -> javafx.application.Platform.runLater(
+                                    () -> messageLabel.setText("Lỗi thanh toán: " + err))
+                    );
+                } catch (IOException e) {
+                    messageLabel.setText("Lỗi kết nối thanh toán: " + e.getMessage());
+                }
+            }
+        });
+    }
+
     @FXML
     private void handleOpenSellerProducts(ActionEvent event) throws IOException {
         ViewNavigator.open("seller-product-view.fxml", (Node) event.getSource());

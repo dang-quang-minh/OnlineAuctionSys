@@ -6,5 +6,5 @@ import java.io.Serializable;
 import java.time.Instant;
 
 public record AuctionDTO(String auctionId, String productName, double currentPrice,
-                         AuctionStatus status, Instant endsAt) implements Serializable {
+                         AuctionStatus status, Instant endsAt, String winnerBidderId) implements Serializable {
 }

@@ -31,7 +31,8 @@ public final class AuctionDtoMapper {
                 0,
                 auction.endsAt(),
                 formatStatus(auction.status().name()),
-                "Dữ liệu từ máy chủ.");
+                "Dữ liệu từ máy chủ.",
+                auction.winnerBidderId());
     }
 
     private static String formatPrice(double price) {

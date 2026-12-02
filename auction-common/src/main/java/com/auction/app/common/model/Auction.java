@@ -35,6 +35,7 @@ public class Auction implements Serializable {
     // Thời điểm đóng phiên (immutable)
     private final Instant endsAt;
 
+
     // Khóa giúp chống race condition và self-deadlock ở một số
     // thuộc tính và phương thức
     private transient ReentrantLock lock = new ReentrantLock();
@@ -261,5 +262,11 @@ public class Auction implements Serializable {
         } finally {
             lock.unlock();
         }
+    }
+
+    public String getWinnerBidderId() {
+        return getWinningBid()
+                .map(Bid::getBidderId)
+                .orElse(null);
     }
 }
