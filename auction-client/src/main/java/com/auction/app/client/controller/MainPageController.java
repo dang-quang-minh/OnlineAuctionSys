@@ -33,6 +33,8 @@ import java.util.stream.Collectors;
 
 public class MainPageController {
     private Map<String, Double> auctionPrices = Map.of();
+    private boolean refreshInProgress;
+    private boolean refreshRequested;
     @FXML
     private TableView<AuctionViewData> auctionTable;
     @FXML
@@ -154,22 +156,30 @@ public class MainPageController {
     }
 
     private void refreshAuctions() {
-        messageLabel.setText("Đang tải dữ liệu từ máy chủ...");
-        try {
-            ClientSession.getInstance().requestAuctions(
-                    auctions -> javafx.application.Platform.runLater(
-                            () -> {
-                                auctionPrices = auctions.stream().collect(Collectors.toMap(
-                                        auction -> auction.auctionId(),
-                                        auction -> auction.currentPrice(),
-                                        (first, second) -> second));
-                                showAuctions(AuctionDtoMapper.toViewData(auctions));
-                            }),
-                    error -> javafx.application.Platform.runLater(
-                            () -> messageLabel.setText(error)));
-        } catch (IOException | NumberFormatException exception) {
-            messageLabel.setText("Không thể tải dữ liệu: " + exception.getMessage());
+        if (refreshInProgress) {
+            refreshRequested = true;
+            return;
         }
+        refreshInProgress = true;
+        messageLabel.setText("Đang tải dữ liệu từ máy chủ...");
+        AuctionGateway.getInstance().requestAuctions().whenComplete((auctions, error) ->
+                javafx.application.Platform.runLater(() -> {
+                    refreshInProgress = false;
+                    if (error != null) {
+                        Throwable cause = error.getCause() == null ? error : error.getCause();
+                        messageLabel.setText("Không thể tải dữ liệu: " + cause.getMessage());
+                    } else {
+                        auctionPrices = auctions.stream().collect(Collectors.toMap(
+                                auction -> auction.auctionId(),
+                                auction -> auction.currentPrice(),
+                                (first, second) -> second));
+                        showAuctions(AuctionDtoMapper.toViewData(auctions));
+                    }
+                    if (refreshRequested) {
+                        refreshRequested = false;
+                        refreshAuctions();
+                    }
+                }));
     }
 
     private void showAuctions(List<AuctionViewData> auctions) {

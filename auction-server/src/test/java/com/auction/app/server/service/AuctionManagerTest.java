@@ -15,6 +15,10 @@ import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.observer.Observer;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -316,6 +320,94 @@ class AuctionManagerTest {
         ArgumentCaptor<NetworkMessage> message = ArgumentCaptor.forClass(NetworkMessage.class);
         verify(observer).update(message.capture());
         assertEquals(new AuctionEndDTO("A1", null, 100.0, NOW), message.getValue().getPayload());
+    }
+
+    @Test
+    void acceptedBidIsDeliveredBeforeAuctionEndedEvenWhenAnObserverIsSlow() throws Exception {
+        Auction auction = auction("A1", AuctionStatus.RUNNING);
+        Bid accepted = bid("B1", "U1", 150, NOW);
+        when(auction.placeBid(150, "U1")).thenReturn(accepted);
+        when(auction.getWinningBid()).thenReturn(Optional.of(accepted));
+        when(auction.getCurrentPrice()).thenReturn(150.0);
+        CountDownLatch bidObserverEntered = new CountDownLatch(1);
+        CountDownLatch releaseBidObserver = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
+        doAnswer(call -> {
+            finished.countDown();
+            return null;
+        }).when(auction).finish();
+        manager.createAuction(auction);
+        Runnable deadline = deadlineTask();
+        List<String> received = new CopyOnWriteArrayList<>();
+        manager.registerObserver(message -> {
+            if (NetworkMessage.NEW_BID.equals(message.getType())) {
+                bidObserverEntered.countDown();
+                try {
+                    if (!releaseBidObserver.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timed out waiting for the test.");
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+            }
+        });
+        manager.registerObserver(message -> received.add(message.getType()));
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<BidDTO> bid = workers.submit(
+                    () -> manager.processBid("A1", new BidRequestDTO("A1", "U1", 150)));
+            assertTrue(bidObserverEntered.await(5, TimeUnit.SECONDS));
+            Future<?> finish = workers.submit(deadline);
+            assertTrue(finished.await(5, TimeUnit.SECONDS));
+            releaseBidObserver.countDown();
+            bid.get(5, TimeUnit.SECONDS);
+            finish.get(5, TimeUnit.SECONDS);
+            assertEquals(List.of(NetworkMessage.NEW_BID, NetworkMessage.AUCTION_ENDED), received);
+        } finally {
+            releaseBidObserver.countDown();
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    void restoredRunningAuctionSchedulesDeadlineAndKeepsItsHistory() throws Exception {
+        Instant endsAt = Instant.now().plusSeconds(120);
+        Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
+        Auction original = new Auction("restored", new Art("P1", "S1", "Art", 100, "Artist"),
+                seller, endsAt);
+        original.start();
+        original.placeBid(150, "U1");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+            output.writeObject(original);
+        }
+        Auction restored;
+        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            restored = (Auction) input.readObject();
+        }
+        ScheduledExecutorService restoredScheduler = mock(ScheduledExecutorService.class);
+        try (AuctionManager restoredManager = new AuctionManager(
+                restoredScheduler, Clock.fixed(endsAt.minusSeconds(30), ZoneOffset.UTC))) {
+            restoredManager.createAuction(restored);
+            verify(restoredScheduler).schedule(any(Runnable.class), eq(TimeUnit.SECONDS.toNanos(30)),
+                    eq(TimeUnit.NANOSECONDS));
+            assertEquals(AuctionStatus.RUNNING, restored.getStatus());
+            assertEquals(150, restored.getCurrentPrice());
+            assertEquals("U1", restored.getWinningBid().orElseThrow().getBidderId());
+            restoredManager.processBid("restored", new BidRequestDTO("restored", "U2", 200));
+            assertEquals(2, restored.getBidHistory().size());
+        }
+        ScheduledExecutorService expiredScheduler = mock(ScheduledExecutorService.class);
+        try (AuctionManager expiredManager = new AuctionManager(
+                expiredScheduler, Clock.fixed(endsAt.plusSeconds(1), ZoneOffset.UTC))) {
+            expiredManager.createAuction(restored);
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            verify(expiredScheduler).schedule(task.capture(), eq(0L), eq(TimeUnit.NANOSECONDS));
+            task.getValue().run();
+            assertEquals(AuctionStatus.FINISHED, restored.getStatus());
+            assertEquals("U2", restored.getWinningBid().orElseThrow().getBidderId());
+        }
     }
 
     @Test
