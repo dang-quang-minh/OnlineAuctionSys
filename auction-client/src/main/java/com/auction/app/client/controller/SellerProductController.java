@@ -164,6 +164,7 @@ public class SellerProductController {
         formTitleLabel.setText("Thêm sản phẩm mới");
         typeComboBox.setDisable(false);
         typeComboBox.setValue("ART");
+        typeComboBox.setValue("ART");
 
         nameField.clear();
         priceField.clear();
