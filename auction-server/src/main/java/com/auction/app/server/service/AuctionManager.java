@@ -17,6 +17,7 @@ import com.auction.app.common.dto.PaymentResultDTO;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +41,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
 
     private final ConcurrentMap<String, Auction> auctions = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, User> users = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, AuctionEvents> auctionEvents = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Observer> observers = new CopyOnWriteArrayList<>();
     private final ScheduledExecutorService scheduler;
     private final Clock clock;
@@ -173,11 +176,94 @@ public final class AuctionManager implements Subject, AutoCloseable {
         Auction auction = getAuction(auctionId).orElseThrow(
                 () -> new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + auctionId));
 
-        Bid bid = auction.placeBid(request.amount(), request.bidderId());
-        BidDTO result = new BidDTO(
-                bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
-        notifyObservers(new NetworkMessage(NetworkMessage.NEW_BID, result));
+        AuctionEvents events = auctionEvents.computeIfAbsent(auctionId, ignored -> new AuctionEvents());
+        BidDTO result;
+        PendingEvent pending;
+        boolean drain;
+        synchronized (events) {
+            Bid bid = auction.placeBid(request.amount(), request.bidderId());
+            result = new BidDTO(
+                    bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
+            pending = new PendingEvent(new NetworkMessage(NetworkMessage.NEW_BID, result));
+            drain = enqueue(events, pending);
+        }
+        deliver(events, pending, drain);
         return result;
+    }
+
+    private static final class PendingEvent {
+        private final NetworkMessage message;
+        private final CountDownLatch delivered = new CountDownLatch(1);
+
+        private PendingEvent(NetworkMessage message) {
+            this.message = message;
+        }
+    }
+
+    private static final class AuctionEvents {
+        private final ArrayDeque<PendingEvent> queue = new ArrayDeque<>();
+        private Thread dispatcher;
+    }
+
+    // Gọi trong synchronized(events), cùng với thao tác thay đổi phiên.
+    private boolean enqueue(AuctionEvents events, PendingEvent event) {
+        events.queue.addLast(event);
+        if (events.dispatcher != null) {
+            return false;
+        }
+        events.dispatcher = Thread.currentThread();
+        return true;
+    }
+
+    private void deliver(AuctionEvents events, PendingEvent pending, boolean drain) {
+        if (drain) {
+            try {
+                while (true) {
+                    PendingEvent next;
+                    synchronized (events) {
+                        next = events.queue.pollFirst();
+                        if (next == null) {
+                            events.dispatcher = null;
+                            return;
+                        }
+                    }
+                    try {
+                        notifyObservers(next.message);
+                    } finally {
+                        next.delivered.countDown();
+                    }
+                }
+            } finally {
+                synchronized (events) {
+                    if (events.dispatcher == Thread.currentThread()) {
+                        events.dispatcher = null;
+                        PendingEvent abandoned;
+                        while ((abandoned = events.queue.pollFirst()) != null) {
+                            abandoned.delivered.countDown();
+                        }
+                    }
+                }
+            }
+        }
+
+        synchronized (events) {
+            // Observer có thể gọi lại processBid trên cùng luồng.
+            if (events.dispatcher == Thread.currentThread()) {
+                return;
+            }
+        }
+        boolean interrupted = false;
+        while (true) {
+            try {
+                pending.delivered.await();
+                break;
+            } catch (InterruptedException exception) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override
@@ -233,12 +319,19 @@ public final class AuctionManager implements Subject, AutoCloseable {
             return;
         }
         try {
-            // Auction.finish() dùng cùng khóa với placeBid(), manager không lấy khóa ra ngoài.
-            auction.finish();
-            Optional<Bid> winner = auction.getWinningBid();
-            AuctionEndDTO result = new AuctionEndDTO(auction.getAuctionId(),
-                    winner.map(Bid::getBidderId).orElse(null), auction.getCurrentPrice(), clock.instant());
-            notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
+            AuctionEvents events = auctionEvents.computeIfAbsent(
+                    auction.getAuctionId(), ignored -> new AuctionEvents());
+            PendingEvent pending;
+            boolean drain;
+            synchronized (events) {
+                auction.finish();
+                Optional<Bid> winner = auction.getWinningBid();
+                AuctionEndDTO result = new AuctionEndDTO(auction.getAuctionId(),
+                        winner.map(Bid::getBidderId).orElse(null), auction.getCurrentPrice(), clock.instant());
+                pending = new PendingEvent(new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
+                drain = enqueue(events, pending);
+            }
+            deliver(events, pending, drain);
         } catch (IllegalStateException exception) {
             // Một luồng khác có thể đã finish giữa getStatus() và finish().
             LOGGER.log(System.Logger.Level.DEBUG, "Phiên đã đổi trạng thái trước lịch đóng.", exception);

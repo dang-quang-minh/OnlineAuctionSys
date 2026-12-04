@@ -1,17 +1,19 @@
 package com.auction.app.client.controller;
 
+import com.auction.app.client.demoData.AuctionDtoMapper;
 import com.auction.app.client.demoModel.AuctionViewData;
+import com.auction.app.client.network.AuctionGateway;
 import com.auction.app.client.network.ClientSession;
 import com.auction.app.client.view.ViewNavigator;
 import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.ProductDetailDTO;
+import com.auction.app.common.model.AuctionStatus;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -53,9 +55,13 @@ public class AuctionRoomController {
             .withZone(ZoneId.systemDefault());
 
     private AuctionViewData auction;
-    private double latestPrice = Double.NEGATIVE_INFINITY;
+    private AuctionRoomBids roomBids;
     private Timeline deadlineTimer;
     private boolean active;
+    private boolean running;
+    private boolean ended;
+    private boolean bidPending;
+    private String startingPrice;
 
     @FXML
     private void initialize() {
@@ -70,6 +76,9 @@ public class AuctionRoomController {
     public void openAuction(AuctionViewData selectedAuction, double currentPrice) {
         auction = selectedAuction;
         active = true;
+        ended = false;
+        running = "ĐANG DIỄN RA".equals(auction.getStatus());
+        bidPending = false;
         productLabel.setText(auction.getProductName());
         auctionIdLabel.setText("Mã phiên: " + auction.getAuctionId());
         endLabel.setText("Kết thúc: " + auction.getEndTime());
@@ -80,24 +89,13 @@ public class AuctionRoomController {
         if (startingPriceLabel != null) {
             startingPriceLabel.setText("Giá khởi điểm: " + auction.getStartingPrice());
         }
-        latestPrice = currentPrice;
+        roomBids = new AuctionRoomBids(currentPrice);
         statusLabel.setText(auction.getStatus());
 
-        bidHistoryList.clear();
-        if (currentPrice > 0 && auction.getStartingPrice() != null) {
-            bidHistoryList.add(new BidEntry("--:--:--", "Khởi điểm", auction.getCurrentPrice()));
-        }
-
-        try {
-            ClientSession.getInstance().requestAuctionDetail(
-                    auction.getAuctionId(),
-                    detail -> Platform.runLater(() -> applyAuctionDetail(detail)),
-                    error -> { }
-            );
-        } catch (IOException ignored) {
-        }
+        startingPrice = auction.getStartingPrice();
+        refreshBidHistory();
         boolean bidder = "BIDDER".equalsIgnoreCase(ClientSession.getInstance().getCurrentUserRole());
-        bidButton.setDisable(!"ĐANG DIỄN RA".equals(auction.getStatus()) || !bidder);
+        updateBidButton();
         if (!bidder) {
             messageLabel.setText("Chỉ tài khoản người mua mới có thể đặt giá.");
         }
@@ -106,7 +104,10 @@ public class AuctionRoomController {
         ClientSession.getInstance().setAuctionEndConsumer(result -> Platform.runLater(() -> {
             if (active && auction.getAuctionId().equals(result.auctionId())) {
                 bidButton.setDisable(true);
+                ended = true;
+                running = false;
                 statusLabel.setText("Đã kết thúc");
+                updatePrice(result.finalPrice());
                 messageLabel.setText(result.winnerBidderId() == null
                         ? "Phiên đấu giá kết thúc, không có người đặt giá."
                         : "Người thắng: " + result.winnerBidderId());
@@ -117,26 +118,39 @@ public class AuctionRoomController {
         deadlineTimer.setCycleCount(Timeline.INDEFINITE);
         deadlineTimer.play();
         checkDeadline();
+        AuctionGateway.getInstance().requestAuctionDetail(auction.getAuctionId())
+                .whenComplete((detail, error) -> Platform.runLater(() -> {
+                    if (!active) {
+                        return;
+                    }
+                    if (error != null) {
+                        messageLabel.setText("Không thể tải chi tiết phiên: " + errorMessage(error));
+                    } else {
+                        applyAuctionDetail(detail);
+                    }
+                }));
     }
 
     private void handleBid(BidDTO bid) {
         if (!active || !auction.getAuctionId().equals(bid.auctionId())) {
             return;
         }
-        if (bid.amount() > latestPrice) {
-            latestPrice = bid.amount();
-            String formatted = String.format(Locale.forLanguageTag("vi-VN"),
-                    "%,.0f đ", latestPrice);
-            priceLabel.setText(formatted);
-            String timeStr = TIME_FORMATTER.format(
-                    bid.bidTime() != null ? bid.bidTime() : Instant.now());
-            bidHistoryList.add(0, new BidEntry(timeStr, bid.bidderId(), formatted));
+        updatePrice(bid.amount());
+        if (roomBids.add(bid)) {
+            refreshBidHistory();
         }
     }
 
     private void applyAuctionDetail(AuctionDetailDTO detail) {
-        if (!active || detail == null) {
+        if (!active || detail == null || detail.auction() == null
+                || !auction.getAuctionId().equals(detail.auction().auctionId())) {
             return;
+        }
+        updatePrice(detail.auction().currentPrice());
+        if (!ended) {
+            running = detail.auction().status() == AuctionStatus.RUNNING;
+            statusLabel.setText(AuctionDtoMapper.toViewData(detail.auction()).getStatus());
+            updateBidButton();
         }
         if (sellerLabel != null && detail.sellerUsername() != null && !detail.sellerUsername().isBlank()) {
             sellerLabel.setText("Người bán: " + detail.sellerUsername());
@@ -162,29 +176,50 @@ public class AuctionRoomController {
                 }
             }
         }
-        bidHistoryList.clear();
-        if (detail.bids() != null) {
-            for (BidDTO bid : detail.bids()) {
-                String timeStr = TIME_FORMATTER.format(
-                        bid.bidTime() != null ? bid.bidTime() : Instant.now());
-                String amountStr = String.format(Locale.forLanguageTag("vi-VN"),
-                        "%,.0f đ", bid.amount());
-                bidHistoryList.add(0, new BidEntry(timeStr, bid.bidderId(), amountStr));
+        roomBids.addAll(detail.bids());
+        if (detail.product() != null) {
+            startingPrice = formatPrice(detail.product().startingPrice());
+            if (startingPriceLabel != null) {
+                startingPriceLabel.setText("Giá khởi điểm: " + startingPrice);
             }
         }
-        double startPrice = detail.product() != null
-                ? detail.product().startingPrice()
-                : 0;
-        String startPriceStr = startPrice > 0
-                ? String.format(Locale.forLanguageTag("vi-VN"), "%,.0f đ", startPrice)
-                : auction.getStartingPrice();
-        if (startPriceStr != null) {
-            bidHistoryList.add(new BidEntry("--:--:--", "Khởi điểm", startPriceStr));
+        refreshBidHistory();
+    }
+
+    private void updatePrice(double price) {
+        if (roomBids.updatePrice(price)) {
+            priceLabel.setText(formatPrice(price));
         }
     }
 
+    private static String formatPrice(double amount) {
+        return String.format(Locale.forLanguageTag("vi-VN"), "%,.0f đ", amount);
+    }
+
+    private void refreshBidHistory() {
+        bidHistoryList.clear();
+        roomBids.inDescendingPriceOrder().stream()
+                .forEach(bid -> bidHistoryList.add(new BidEntry(
+                        bid.bidTime() == null ? "--:--:--" : TIME_FORMATTER.format(bid.bidTime()),
+                        bid.bidderId(), formatPrice(bid.amount()))));
+        if (startingPrice != null && !startingPrice.isBlank() && !"—".equals(startingPrice)) {
+            bidHistoryList.add(new BidEntry("--:--:--", "Khởi điểm", startingPrice));
+        }
+    }
+
+    private void updateBidButton() {
+        boolean bidder = "BIDDER".equalsIgnoreCase(ClientSession.getInstance().getCurrentUserRole());
+        bidButton.setDisable(!active || !running || ended || bidPending || !bidder
+                || !Instant.now().isBefore(auction.getEndsAt()));
+    }
+
+    private static String errorMessage(Throwable error) {
+        Throwable cause = error.getCause() != null ? error.getCause() : error;
+        return cause.getMessage() == null ? "Lỗi kết nối." : cause.getMessage();
+    }
+
     private void checkDeadline() {
-        if (auction != null && !Instant.now().isBefore(auction.getEndsAt())) {
+        if (!ended && auction != null && !Instant.now().isBefore(auction.getEndsAt())) {
             bidButton.setDisable(true);
             statusLabel.setText("Đã đến thời điểm kết thúc");
             messageLabel.setText("Đang chờ máy chủ xác nhận kết quả.");
@@ -219,22 +254,24 @@ public class AuctionRoomController {
             return;
         }
         messageLabel.setText("Đang gửi giá...");
-        CompletableFuture.runAsync(() -> {
-            try {
-                ClientSession.getInstance().placeBid(auction.getAuctionId(), bidderId, amount,
-                        error -> Platform.runLater(() -> {
-                            if (active) {
-                                messageLabel.setText(error);
-                            }
-                        }));
-            } catch (IOException | NumberFormatException exception) {
-                Platform.runLater(() -> {
-                    if (active) {
-                        messageLabel.setText("Không thể gửi giá: " + exception.getMessage());
+        bidPending = true;
+        updateBidButton();
+        AuctionGateway.getInstance().placeBid(auction.getAuctionId(), amount)
+                .whenComplete((bid, error) -> Platform.runLater(() -> {
+                    if (!active) {
+                        return;
                     }
-                });
-            }
-        });
+                    bidPending = false;
+                    updateBidButton();
+                    if (error != null) {
+                        messageLabel.setText("Không thể đặt giá: " + errorMessage(error));
+                    } else {
+                        handleBid(bid);
+                        if (!ended) {
+                            messageLabel.setText("Đặt giá thành công.");
+                        }
+                    }
+                }));
     }
 
     @FXML
