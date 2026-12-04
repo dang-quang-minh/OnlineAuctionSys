@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Điều phối xử lý các thông điệp danh mục sản phẩm
@@ -26,16 +27,29 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ProductCatalogHandler {
     private final Map<String, Product> productStore;
     private final Runnable onDataChanged;
+    private final Predicate<String> inAuctionChecker;
 
     // Constructor mặc định dùng cho Unit Test và chạy độc lập khi chưa tích hợp lưu file:
     // - ConcurrentHashMap: tạo kho lưu tạm trên RAM, an toàn đa luồng khi nhiều Client kết nối.
     // - () -> { }: hàm callback lưu file rỗng (no-op) để tránh lỗi NullPointerException.
     public ProductCatalogHandler() {
-        this(new ConcurrentHashMap<>(), () -> { });
+        this(new ConcurrentHashMap<>(), () -> {
+        });
     }
+
     public ProductCatalogHandler(Map<String, Product> productStore, Runnable onDataChanged) {
         this.productStore = Objects.requireNonNull(productStore, "productStore");
         this.onDataChanged = Objects.requireNonNull(onDataChanged, "onDataChanged");
+        this.inAuctionChecker = id -> false;
+    }
+
+    public ProductCatalogHandler(
+            Map<String, Product> productStore,
+            Runnable onDataChanged,
+            Predicate<String> inAuctionChecker) {
+        this.productStore = Objects.requireNonNull(productStore, "productStore");
+        this.onDataChanged = Objects.requireNonNull(onDataChanged, "onDataChanged");
+        this.inAuctionChecker = Objects.requireNonNull(inAuctionChecker, "inAuctionChecker");
     }
 
     public NetworkMessage handle(NetworkMessage message, User currentUser) {
@@ -137,19 +151,29 @@ public class ProductCatalogHandler {
 
     private NetworkMessage handleUpdate(NetworkMessage message, Seller seller) {
         if (!(message.getPayload() instanceof ProductUpdateDTO updateDto) || updateDto.product() == null) {
-            return new NetworkMessage(NetworkMessage.ERROR, "Payload PRODUCT UPDATE không hợp lệ");
+            return new NetworkMessage(NetworkMessage.ERROR, "Payload PRODUCT_UPDATE không hợp lệ.");
         }
         String productId = updateDto.productId();
+        ProductInputDTO input = updateDto.product();
+
+        if (productId == null || productId.isBlank()) {
+            return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
+                    new ProductResultDTO("", false, "Mã sản phẩm không được để trống."));
+        }
+
         Product existing = productStore.get(productId);
         if (existing == null) {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
-                    new ProductResultDTO(productId == null ? "" : productId, false, "Không tìm thấy sản phẩm."));
+                    new ProductResultDTO(productId, false, "Không tìm thấy sản phẩm."));
         }
-        if (!seller.ownsProduct(productId)) {
+        if (!seller.getId().equals(existing.getSellerId())) {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO(productId, false, "Bạn không có quyền sửa sản phẩm của người khác."));
         }
-        ProductInputDTO input = updateDto.product();
+        if (inAuctionChecker.test(productId)) {
+            return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
+                    new ProductResultDTO(productId, false, "Không thể sửa sản phẩm đang trong phiên đấu giá."));
+        }
         if (input.type() != null && !existing.getProductType().equalsIgnoreCase(input.type().trim())) {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO(productId, false, "Không được phép thay đổi loại sản phẩm."));
@@ -185,9 +209,13 @@ public class ProductCatalogHandler {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO(productId, false, "Không tìm thấy sản phẩm."));
         }
-        if (!seller.ownsProduct(productId)) {
+        if (!seller.getId().equals(existing.getSellerId())) {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO(productId, false, "Bạn không có quyền xóa sản phẩm của người khác."));
+        }
+        if (inAuctionChecker.test(productId)) {
+            return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
+                    new ProductResultDTO(productId, false, "Không thể xóa sản phẩm đang trong phiên đấu giá."));
         }
         productStore.remove(productId);
         seller.removeProduct(productId);
@@ -195,6 +223,7 @@ public class ProductCatalogHandler {
         return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                 new ProductResultDTO(productId, true, "Xóa sản phẩm thành công."));
     }
+
     public Product findOwnedProduct(String productId, Seller seller) {
         if (productId == null || productId.isBlank() || seller == null) {
             return null;
