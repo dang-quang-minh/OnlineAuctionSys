@@ -37,7 +37,7 @@ public final class ServerLauncher {
         loadSnapshotOrSeed();
 
         AccountHandler accountHandler = new AccountHandler(accountService);
-        ServerNetwork server = new ServerNetwork(port, AuctionManager.getInstance(), accountHandler);
+        ServerNetwork server = new ServerNetwork(port, AuctionManager.getInstance(), accountHandler, accountService);
 
         // Lưu snapshot khi có giao dịch phát sinh (giá mới được chấp nhận)
         AuctionManager.getInstance().registerObserver(message -> {

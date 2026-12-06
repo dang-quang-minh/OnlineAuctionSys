@@ -14,6 +14,7 @@ import com.auction.app.common.model.product.Artifact;
 import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.product.Vehicle;
 import com.auction.app.common.observer.Observer;
+import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionManager;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -40,6 +41,7 @@ public final class ServerNetwork implements AutoCloseable {
     private final AuctionManager auctionManager;
     private final MessageDispatcher dispatcher;
     private final ProductCatalogHandler productCatalogHandler;
+    private final AccountService accountService;
     private final ExecutorService clientExecutor;
     private final Set<ClientHandler> clients = ConcurrentHashMap.newKeySet();
     private final Observer networkObserver = this::broadcast;
@@ -53,6 +55,7 @@ public final class ServerNetwork implements AutoCloseable {
      *
      * @param port cổng lắng nghe, hoặc 0 để hệ điều hành cấp cổng trống
      */
+
     public ServerNetwork(int port) {
         this(
                 port,
@@ -60,7 +63,8 @@ public final class ServerNetwork implements AutoCloseable {
                 new AccountHandler(
                         new com.auction.app.server.service.AccountService()),
                 new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
-                }));
+                }),
+                new AccountService());
     }
 
     /**
@@ -76,19 +80,22 @@ public final class ServerNetwork implements AutoCloseable {
                 new AccountHandler(
                         new com.auction.app.server.service.AccountService()),
                 new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
-                }));
+                }),
+                new AccountService());
     }
 
     public ServerNetwork(
             int port,
             AuctionManager auctionManager,
-            AccountHandler accountHandler) {
+            AccountHandler accountHandler,
+            AccountService accountService) {
         this(
                 port,
                 auctionManager,
                 accountHandler,
                 new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
-                }));
+                }),
+                accountService);
     }
 
     /**
@@ -103,7 +110,8 @@ public final class ServerNetwork implements AutoCloseable {
             int port,
             AuctionManager auctionManager,
             AccountHandler accountHandler,
-            ProductCatalogHandler productCatalogHandler) {
+            ProductCatalogHandler productCatalogHandler,
+            AccountService accountService) {
         if (port < 0 || port > 65535) {
             throw new IllegalArgumentException(
                     "Cổng phải nằm trong khoảng 0-65535.");
@@ -116,6 +124,7 @@ public final class ServerNetwork implements AutoCloseable {
                 Objects.requireNonNull(accountHandler, "accountHandler");
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
+        this.accountService = Objects.requireNonNull(accountService, "accountService");
 
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
@@ -179,7 +188,9 @@ public final class ServerNetwork implements AutoCloseable {
                         auctionManager,
                         productCatalogHandler,
                         this::removeClient,
-                        this::addClient);
+                        this::addClient,
+                        accountService
+                        );
                 clientExecutor.execute(handler);
             } catch (IOException exception) {
                 if (running) {

@@ -1,0 +1,182 @@
+package com.auction.app.server.network;
+
+import com.auction.app.common.dto.BidDTO;
+import com.auction.app.common.dto.BidRequestDTO;
+import com.auction.app.common.dto.LoginDTO;
+import com.auction.app.common.dto.LoginResultDTO;
+import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.RegisterRequestDTO;
+import com.auction.app.common.model.Auction;
+import com.auction.app.common.model.product.Art;
+import com.auction.app.common.model.user.Seller;
+import com.auction.app.server.service.AccountService;
+import com.auction.app.server.service.AuctionManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.net.Socket;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ServerNetworkMultiClientTest {
+
+    private ServerNetwork serverNetwork;
+    private AuctionManager auctionManager;
+    private AccountService accountService;
+    private int port;
+    private String testAuctionId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        accountService = new AccountService();
+        auctionManager = AuctionManager.getInstance(); // Dùng getInstance()
+        AccountHandler accountHandler = new AccountHandler(accountService);
+        ProductCatalogHandler productCatalogHandler = new ProductCatalogHandler();
+
+        // Khởi động server với cổng ngẫu nhiên (port 0)
+        serverNetwork = new ServerNetwork(0, auctionManager, accountHandler, productCatalogHandler, accountService);
+        serverNetwork.start();
+        port = serverNetwork.getPort();
+
+        // Đăng ký tài khoản mẫu dùng RegisterRequestDTO
+        accountService.register(new RegisterRequestDTO("bidder1", "bidder1@test.com", "pass123", "BIDDER"));
+        accountService.register(new RegisterRequestDTO("bidder2", "bidder2@test.com", "pass123", "BIDDER"));
+
+        // Tạo phiên đấu giá mẫu (dùng ID riêng tránh trùng các test khác)
+        Seller seller = new Seller("S1", "seller1", "pass", "seller@test.com");
+        Art product = new Art("P1", "S1", "Bức tranh mùa thu", 100.0, "Họa sĩ A");
+        testAuctionId = "AUC-" + UUID.randomUUID();
+        Auction auction = new Auction(testAuctionId, product, seller, Instant.now().plusSeconds(300));
+        auction.start();
+        auctionManager.createAuction(auction);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (serverNetwork != null) {
+            serverNetwork.close();
+        }
+        // Không đóng auctionManager.getInstance() để tránh ảnh hưởng test khác
+    }
+
+    static class TestClient implements AutoCloseable {
+        final Socket socket;
+        final ObjectOutputStream out;
+        final ObjectInputStream in;
+        final BlockingQueue<NetworkMessage> inbox = new LinkedBlockingQueue<>();
+        volatile boolean running = true;
+
+        TestClient(int port) throws Exception {
+            socket = new Socket("localhost", port);
+            out = new ObjectOutputStream(socket.getOutputStream());
+            out.flush();
+            in = new ObjectInputStream(socket.getInputStream());
+
+            Thread reader = new Thread(() -> {
+                try {
+                    while (running) {
+                        Object obj = in.readObject();
+                        if (obj instanceof NetworkMessage msg) {
+                            inbox.offer(msg);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+            reader.setDaemon(true);
+            reader.start();
+        }
+
+        void send(NetworkMessage msg) throws Exception {
+            out.writeObject(msg);
+            out.flush();
+        }
+
+        NetworkMessage receive(long timeoutMs) throws InterruptedException {
+            return inbox.poll(timeoutMs, TimeUnit.MILLISECONDS);
+        }
+
+        @Override
+        public void close() throws Exception {
+            running = false;
+            socket.close();
+        }
+    }
+
+    @Test
+    void unauthenticatedBidIsRejected() throws Exception {
+        try (TestClient client = new TestClient(port)) {
+            client.send(new NetworkMessage(NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, "any-id", 150.0)));
+            NetworkMessage res = client.receive(3000);
+            assertNotNull(res);
+            assertEquals(NetworkMessage.ERROR, res.getType());
+        }
+    }
+
+    @Test
+    void multiClientsReceiveBroadcastAndOneDisconnectDoesNotCrashServer() throws Exception {
+        try (TestClient client1 = new TestClient(port);
+             TestClient client2 = new TestClient(port)) {
+
+            // 1. Client 1 Đăng nhập
+            client1.send(new NetworkMessage(NetworkMessage.LOGIN, new LoginDTO("bidder1", "pass123")));
+            NetworkMessage loginRes1 = client1.receive(3000);
+            assertNotNull(loginRes1);
+            assertEquals(NetworkMessage.LOGIN_RESULT, loginRes1.getType());
+            String bidder1Id = ((LoginResultDTO) loginRes1.getPayload()).userId();
+
+            // 2. Client 2 Đăng nhập
+            client2.send(new NetworkMessage(NetworkMessage.LOGIN, new LoginDTO("bidder2", "pass123")));
+            NetworkMessage loginRes2 = client2.receive(3000);
+            assertNotNull(loginRes2);
+            assertEquals(NetworkMessage.LOGIN_RESULT, loginRes2.getType());
+            String bidder2Id = ((LoginResultDTO) loginRes2.getPayload()).userId();
+
+            // 3. Client 1 đặt giá 150.0
+            client1.send(new NetworkMessage(NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, bidder1Id, 150.0)));
+
+            // Client 1 nhận 2 messages: NEW_BID và BID_RESULT
+            NetworkMessage c1MsgA = client1.receive(3000);
+            NetworkMessage c1MsgB = client1.receive(3000);
+            assertNotNull(c1MsgA);
+            System.out.println("c1MsgA Type: " + c1MsgA.getType() + " | Payload: " + c1MsgA.getPayload());
+            assertNotNull(c1MsgB);
+            Set<String> c1Types = Set.of(c1MsgA.getType(), c1MsgB.getType());
+            assertTrue(c1Types.contains(NetworkMessage.BID_RESULT));
+            assertTrue(c1Types.contains(NetworkMessage.NEW_BID));
+
+            // Client 2 nhận được broadcast NEW_BID
+            NetworkMessage broadcastForClient2 = client2.receive(3000);
+            assertNotNull(broadcastForClient2);
+            assertEquals(NetworkMessage.NEW_BID, broadcastForClient2.getType());
+            assertEquals(150.0, ((BidDTO) broadcastForClient2.getPayload()).amount());
+
+            // 4. Client 1 ngắt kết nối đột ngột
+            client1.close();
+
+            // 5. Client 2 tiếp tục đặt giá 200.0 -> Server vẫn hoạt động bình thường
+            client2.send(new NetworkMessage(NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, bidder2Id, 200.0)));
+
+            // Client 2 nhận 2 messages cho lượt bid của mình
+            NetworkMessage c2MsgA = client2.receive(3000);
+            NetworkMessage c2MsgB = client2.receive(3000);
+            assertNotNull(c2MsgA);
+            assertNotNull(c2MsgB);
+
+            Set<String> client2Types = Set.of(c2MsgA.getType(), c2MsgB.getType());
+            assertTrue(client2Types.contains(NetworkMessage.BID_RESULT));
+            assertTrue(client2Types.contains(NetworkMessage.NEW_BID));
+        }
+    }
+}

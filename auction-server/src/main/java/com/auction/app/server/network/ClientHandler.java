@@ -9,6 +9,7 @@ import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
+import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionManager;
 import com.auction.app.common.dto.PaymentRequestDTO;
 import com.auction.app.common.dto.PaymentResultDTO;
@@ -44,6 +45,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private ObjectInputStream input;
     private volatile boolean open = true;
     private volatile User currentUser;
+    private AccountService accountService;
 
     ClientHandler(
             Socket socket,
@@ -51,7 +53,8 @@ final class ClientHandler implements Runnable, AutoCloseable {
             AuctionManager auctionManager,
             ProductCatalogHandler productCatalogHandler,
             Consumer<ClientHandler> onClose,
-            Consumer<ClientHandler> onReady) {
+            Consumer<ClientHandler> onReady,
+            AccountService accountService) {
         this.socket = Objects.requireNonNull(socket, "socket");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
@@ -59,6 +62,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.onClose = Objects.requireNonNull(onClose, "onClose");
         this.onReady = Objects.requireNonNull(onReady, "onReady");
+        this.accountService = Objects.requireNonNull(accountService, "accountService");
     }
 
     @Override
@@ -109,6 +113,14 @@ final class ClientHandler implements Runnable, AutoCloseable {
                  NetworkMessage.AUCTION_CREATE ->
                     handleCreateAuction(message);
 
+            case NetworkMessage.PLACE_BID ->
+                    handlePlaceBid(message);
+
+            case NetworkMessage.USER_LOCK,
+                 NetworkMessage.USER_UNLOCK,
+                 NetworkMessage.AUCTION_CANCEL ->
+                    handleAdminAction(message);
+
             case NetworkMessage.PAYMENT_REQUEST -> handlePayment(message);
             default -> {
                 NetworkMessage response = dispatcher.dispatch(message);
@@ -127,12 +139,19 @@ final class ClientHandler implements Runnable, AutoCloseable {
      * @param response thông điệp phản hồi vừa được xử lý từ {@link MessageDispatcher}
      */
     private void updateSessionUser(NetworkMessage response) {
-        if (response != null
-                && response.getPayload() instanceof LoginResultDTO loginResult
-                && loginResult.success()
-                && loginResult.userId() != null) {
-            currentUser = auctionManager.getUserById(loginResult.userId());
+        if (response == null) {
+            return;
         }
+        // Kiểm tra trực tiếp loại thông điệp LOGIN_RESULT
+        if (NetworkMessage.LOGIN_RESULT.equals(response.getType())) {
+            if (response.getPayload() instanceof LoginResultDTO loginResult) {
+                System.out.println(">>> DEBUG: login payload = " + loginResult);
+                if (loginResult.success() && loginResult.userId() != null) {
+                    this.currentUser = accountService.findById(loginResult.userId()).orElse(null);
+                }
+            }
+        }
+        System.out.println(">>> DEBUG: currentUser sau login = " + currentUser);
     }
 
     boolean send(NetworkMessage message) {
@@ -248,6 +267,42 @@ final class ClientHandler implements Runnable, AutoCloseable {
                             null,
                             false,
                             "Không thể tạo phiên: " + exception.getMessage()));
+        }
+    }
+
+    private void handlePlaceBid(NetworkMessage message) {
+        System.out.println(">>> DEBUG: currentUser khi đặt giá = " + currentUser);
+        if (currentUser == null) {
+            sendError("Bạn cần đăng nhập để đặt giá.");
+            return;
+        }
+        if (!(currentUser instanceof com.auction.app.common.model.user.Bidder)) {
+            sendError("Chỉ tài khoản người mua (BIDDER) mới có quyền đặt giá.");
+            return;
+        }
+        if (!(message.getPayload() instanceof com.auction.app.common.dto.BidRequestDTO request)) {
+            sendError("Payload PLACE_BID không hợp lệ.");
+            return;
+        }
+        if (!currentUser.getId().equals(request.bidderId())) {
+            sendError("Không thể đặt giá thay cho người dùng khác.");
+            return;
+        }
+
+        NetworkMessage response = dispatcher.dispatch(message);
+        if (response != null) {
+            send(response);
+        }
+    }
+
+    private void handleAdminAction(NetworkMessage message) {
+        if (currentUser == null || !(currentUser instanceof com.auction.app.common.model.user.Admin)) {
+            sendError("Chỉ quản trị viên (ADMIN) mới có quyền thực hiện thao tác này.");
+            return;
+        }
+        NetworkMessage response = dispatcher.dispatch(message);
+        if (response != null) {
+            send(response);
         }
     }
 
