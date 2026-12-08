@@ -1,6 +1,5 @@
 package com.auction.app.client.network;
 
-import com.auction.app.common.dto.AuctionCreateDTO;
 import com.auction.app.common.dto.AuctionDTO;
 import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.AuctionEndDTO;
@@ -10,18 +9,22 @@ import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.PaymentRequestDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
 import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductInputDTO;
 import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.ProductUpdateDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
-import com.auction.app.common.dto.PaymentRequestDTO;
-import com.auction.app.common.dto.PaymentResultDTO;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -32,6 +35,7 @@ public final class ClientSession {
     private static final ClientSession INSTANCE = new ClientSession();
 
     private final ClientNetwork network = new ClientNetwork();
+    private final ArrayDeque<PendingRequest> pendingRequests = new ArrayDeque<>();
     private volatile Consumer<LoginResultDTO> loginConsumer;
     private volatile Consumer<RegisterResultDTO> registerConsumer;
     private volatile Consumer<List<AuctionDTO>> auctionConsumer;
@@ -39,17 +43,17 @@ public final class ClientSession {
     private volatile Consumer<BidDTO> bidConsumer;
     private volatile Consumer<BidDTO> bidResultConsumer;
     private volatile Consumer<AuctionEndDTO> auctionEndConsumer;
-    private volatile Consumer<String> errorConsumer;
     private volatile Consumer<List<ProductDetailDTO>> productListConsumer;
     private volatile Consumer<ProductResultDTO> productResultConsumer;
-    private Consumer<ProductResultDTO> createAuctionConsumer;
+    private volatile Consumer<ProductResultDTO> createAuctionConsumer;
     private volatile Consumer<RegisterResultDTO> adminActionConsumer;
-    private Consumer<PaymentResultDTO> onPaymentSuccess;
-    private Consumer<String> onPaymentError;
+    private volatile Consumer<PaymentResultDTO> onPaymentSuccess;
+    private volatile Consumer<String> onPaymentError;
 
     private volatile String currentUserId;
     private volatile String currentUserRole;
     private volatile String currentUsername;
+    private volatile String pendingLoginUsername;
 
     private ClientSession() {
         network.setMessageListener(this::handleMessage);
@@ -87,11 +91,11 @@ public final class ClientSession {
             Consumer<LoginResultDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.loginConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        this.currentUsername = username;
-        connect();
-        network.sendMessage(new NetworkMessage(
-                NetworkMessage.LOGIN, new LoginDTO(username, password)));
+        this.pendingLoginUsername = username;
+        sendRequest(
+                new NetworkMessage(NetworkMessage.LOGIN, new LoginDTO(username, password)),
+                NetworkMessage.LOGIN_RESULT,
+                errorConsumer);
     }
 
     public void register(
@@ -99,20 +103,20 @@ public final class ClientSession {
             Consumer<RegisterResultDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.registerConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(
-                NetworkMessage.REGISTER, request));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.REGISTER, request),
+                NetworkMessage.REGISTER_RESULT,
+                errorConsumer);
     }
 
     public void requestAuctions(
             Consumer<List<AuctionDTO>> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.auctionConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(
-                NetworkMessage.AUCTION_LIST, "REQUEST"));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.AUCTION_LIST, "REQUEST"),
+                NetworkMessage.AUCTION_LIST,
+                errorConsumer);
     }
 
     public void requestAuctionDetail(
@@ -120,10 +124,10 @@ public final class ClientSession {
             Consumer<AuctionDetailDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.auctionDetailConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(
-                NetworkMessage.AUCTION_DETAIL, auctionId));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.AUCTION_DETAIL, auctionId),
+                NetworkMessage.AUCTION_DETAIL_RESULT,
+                errorConsumer);
     }
 
     public void placeBid(
@@ -141,11 +145,12 @@ public final class ClientSession {
             Consumer<BidDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.bidResultConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(
-                NetworkMessage.PLACE_BID,
-                new BidRequestDTO(auctionId, bidderId, amount)));
+        sendRequest(
+                new NetworkMessage(
+                        NetworkMessage.PLACE_BID,
+                        new BidRequestDTO(auctionId, bidderId, amount)),
+                NetworkMessage.BID_RESULT,
+                errorConsumer);
     }
 
     public void setBidConsumer(Consumer<BidDTO> consumer) {
@@ -158,69 +163,74 @@ public final class ClientSession {
 
     public void disconnect() {
         network.disconnect();
-        loginConsumer = null;
-        registerConsumer = null;
-        auctionConsumer = null;
-        auctionDetailConsumer = null;
-        bidConsumer = null;
-        bidResultConsumer = null;
-        auctionEndConsumer = null;
-        createAuctionConsumer = null;
-        adminActionConsumer = null;
-        currentUserId = null;
-        currentUserRole = null;
-        currentUsername = null;
+        failAllPending("Kết nối tới máy chủ đã bị đóng.");
     }
 
     private void handleMessage(NetworkMessage message) {
         switch (message.getType()) {
             case NetworkMessage.LOGIN_RESULT -> {
-                if (message.getPayload() instanceof LoginResultDTO result
-                        && loginConsumer != null) {
+                if (message.getPayload() instanceof LoginResultDTO result) {
+                    completePending(NetworkMessage.LOGIN_RESULT);
                     if (result.success()) {
                         this.currentUserId = result.userId();
                         this.currentUserRole = result.role();
+                        this.currentUsername = pendingLoginUsername;
+                    } else {
+                        this.currentUserId = null;
+                        this.currentUserRole = null;
+                        this.currentUsername = null;
                     }
-                    loginConsumer.accept(result);
+                    pendingLoginUsername = null;
+                    Consumer<LoginResultDTO> consumer = loginConsumer;
                     loginConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(result);
+                    }
                 } else {
-                    handleError("Phản hồi đăng nhập không hợp lệ.");
+                    failPending(NetworkMessage.LOGIN_RESULT, "Phản hồi đăng nhập không hợp lệ.");
                 }
             }
             case NetworkMessage.REGISTER_RESULT -> {
-                if (message.getPayload() instanceof RegisterResultDTO result
-                        && registerConsumer != null) {
-                    registerConsumer.accept(result);
+                if (message.getPayload() instanceof RegisterResultDTO result) {
+                    completePending(NetworkMessage.REGISTER_RESULT);
+                    Consumer<RegisterResultDTO> consumer = registerConsumer;
                     registerConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(result);
+                    }
                 } else {
-                    handleError("Phản hồi đăng ký không hợp lệ.");
+                    failPending(NetworkMessage.REGISTER_RESULT, "Phản hồi đăng ký không hợp lệ.");
                 }
             }
             case NetworkMessage.AUCTION_LIST -> {
-                if (message.getPayload() instanceof ArrayList<?> values
-                        && auctionConsumer != null) {
+                if (message.getPayload() instanceof ArrayList<?> values) {
+                    completePending(NetworkMessage.AUCTION_LIST);
                     List<AuctionDTO> auctions = values.stream()
                             .filter(AuctionDTO.class::isInstance)
                             .map(AuctionDTO.class::cast)
                             .toList();
-                    auctionConsumer.accept(auctions);
+                    Consumer<List<AuctionDTO>> consumer = auctionConsumer;
                     auctionConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(auctions);
+                    }
                 } else {
-                    handleError("Phản hồi danh sách phiên không hợp lệ.");
+                    failPending(NetworkMessage.AUCTION_LIST, "Phản hồi danh sách phiên không hợp lệ.");
                 }
             }
             case NetworkMessage.AUCTION_DETAIL_RESULT -> {
-                if (message.getPayload() instanceof AuctionDetailDTO result
-                        && auctionDetailConsumer != null) {
+                if (message.getPayload() instanceof AuctionDetailDTO result) {
+                    completePending(NetworkMessage.AUCTION_DETAIL_RESULT);
                     Consumer<AuctionDetailDTO> consumer = auctionDetailConsumer;
                     auctionDetailConsumer = null;
-                    consumer.accept(result);
+                    if (consumer != null) {
+                        consumer.accept(result);
+                    }
                 } else {
-                    handleError("Phản hồi chi tiết phiên không hợp lệ.");
+                    failPending(NetworkMessage.AUCTION_DETAIL_RESULT, "Phản hồi chi tiết phiên không hợp lệ.");
                 }
             }
-            case NetworkMessage.ERROR -> handleError(
-                    String.valueOf(message.getPayload()));
+            case NetworkMessage.ERROR -> failNextPending(String.valueOf(message.getPayload()));
             case NetworkMessage.NEW_BID -> {
                 if (message.getPayload() instanceof BidDTO bid
                         && bidConsumer != null) {
@@ -228,11 +238,13 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.BID_RESULT -> {
-                if (message.getPayload() instanceof BidDTO bid
-                        && bidResultConsumer != null) {
+                if (message.getPayload() instanceof BidDTO bid) {
+                    completePending(NetworkMessage.BID_RESULT);
                     Consumer<BidDTO> consumer = bidResultConsumer;
                     bidResultConsumer = null;
-                    consumer.accept(bid);
+                    if (consumer != null) {
+                        consumer.accept(bid);
+                    }
                 }
             }
             case NetworkMessage.AUCTION_ENDED -> {
@@ -242,50 +254,71 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.PRODUCT_LIST_RESULT -> {
-                if (message.getPayload() instanceof List<?> values
-                        && productListConsumer != null) {
+                if (message.getPayload() instanceof List<?> values) {
+                    completePending(NetworkMessage.PRODUCT_LIST_RESULT);
                     List<ProductDetailDTO> products = values.stream()
                             .filter(ProductDetailDTO.class::isInstance)
                             .map(ProductDetailDTO.class::cast)
                             .toList();
-                    productListConsumer.accept(products);
+                    Consumer<List<ProductDetailDTO>> consumer = productListConsumer;
                     productListConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(products);
+                    }
                 } else {
-                    handleError("Phản hồi danh sách sản phẩm không hợp lệ.");
+                    failPending(NetworkMessage.PRODUCT_LIST_RESULT, "Phản hồi danh sách sản phẩm không hợp lệ.");
                 }
             }
             case NetworkMessage.PRODUCT_RESULT, NetworkMessage.AUCTION_CANCEL_RESULT -> {
-                if (message.getPayload() instanceof ProductResultDTO result
-                        && productResultConsumer != null) {
-                    productResultConsumer.accept(result);
+                if (message.getPayload() instanceof ProductResultDTO result) {
+                    completePending(message.getType());
+                    Consumer<ProductResultDTO> consumer = productResultConsumer;
                     productResultConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(result);
+                    }
                 } else {
-                    handleError("Phản hồi thao tác sản phẩm không hợp lệ.");
+                    failPending(message.getType(), "Phản hồi thao tác sản phẩm không hợp lệ.");
                 }
             }
             case NetworkMessage.CREATE_AUCTION_RESULT -> {
-                if (message.getPayload() instanceof ProductResultDTO result && createAuctionConsumer != null) {
+                if (message.getPayload() instanceof ProductResultDTO result) {
+                    completePending(NetworkMessage.CREATE_AUCTION_RESULT);
                     Consumer<ProductResultDTO> consumer = createAuctionConsumer;
                     createAuctionConsumer = null;
-                    consumer.accept(result);
+                    if (consumer != null) {
+                        consumer.accept(result);
+                    }
                 } else {
-                    handleError("Phản hồi tạo phiên đấu giá không hợp lệ.");
+                    failPending(NetworkMessage.CREATE_AUCTION_RESULT, "Phản hồi tạo phiên đấu giá không hợp lệ.");
                 }
             }
             case NetworkMessage.USER_LOCK_RESULT, NetworkMessage.USER_UNLOCK_RESULT -> {
-                if (message.getPayload() instanceof RegisterResultDTO result
-                        && adminActionConsumer != null) {
+                if (message.getPayload() instanceof RegisterResultDTO result) {
+                    completePending(message.getType());
                     Consumer<RegisterResultDTO> consumer = adminActionConsumer;
                     adminActionConsumer = null;
-                    consumer.accept(result);
+                    if (consumer != null) {
+                        consumer.accept(result);
+                    }
                 }
             }
             case NetworkMessage.PAYMENT_RESULT -> {
                 if (message.getPayload() instanceof PaymentResultDTO result) {
+                    completePending(NetworkMessage.PAYMENT_RESULT);
                     if (result.success() && onPaymentSuccess != null) {
-                        onPaymentSuccess.accept(result);
+                        Consumer<PaymentResultDTO> consumer = onPaymentSuccess;
+                        onPaymentSuccess = null;
+                        onPaymentError = null;
+                        consumer.accept(result);
                     } else if (!result.success() && onPaymentError != null) {
-                        onPaymentError.accept(result.message());
+                        Consumer<String> consumer = onPaymentError;
+                        onPaymentSuccess = null;
+                        onPaymentError = null;
+                        consumer.accept(result.message());
+                    } else {
+                        onPaymentSuccess = null;
+                        onPaymentError = null;
                     }
                 }
             }
@@ -294,19 +327,173 @@ public final class ClientSession {
     }
 
     private void handleError(String message) {
-        Consumer<String> consumer = errorConsumer;
-        if (consumer != null) {
-            consumer.accept(message);
+        failAllPending(message);
+    }
+
+    private void sendRequest(
+            NetworkMessage message,
+            String expectedResponse,
+            Consumer<String> errorConsumer) throws IOException {
+        sendRequest(message, Set.of(expectedResponse), errorConsumer);
+    }
+
+    private void sendRequest(
+            NetworkMessage message,
+            Set<String> expectedResponses,
+            Consumer<String> errorConsumer) throws IOException {
+        PendingRequest pending = new PendingRequest(expectedResponses, errorConsumer);
+        addPending(pending);
+        try {
+            connect();
+            network.sendMessage(message);
+        } catch (IOException exception) {
+            removePending(pending);
+            clearCallbacksFor(pending.expectedResponses());
+            throw exception;
         }
+    }
+
+    private synchronized void addPending(PendingRequest pending) {
+        pendingRequests.addLast(pending);
+    }
+
+    private synchronized void removePending(PendingRequest pending) {
+        pendingRequests.remove(pending);
+    }
+
+    private synchronized void completePending(String responseType) {
+        Iterator<PendingRequest> iterator = pendingRequests.iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().expectedResponses().contains(responseType)) {
+                iterator.remove();
+                return;
+            }
+        }
+    }
+
+    private void failNextPending(String message) {
+        PendingRequest pending;
+        synchronized (this) {
+            pending = pendingRequests.pollFirst();
+        }
+        if (pending == null) {
+            return;
+        }
+        clearCallbacksFor(pending.expectedResponses());
+        if (pending.errorConsumer() != null) {
+            pending.errorConsumer().accept(message);
+        }
+    }
+
+    private void failPending(String responseType, String message) {
+        PendingRequest pending = null;
+        synchronized (this) {
+            Iterator<PendingRequest> iterator = pendingRequests.iterator();
+            while (iterator.hasNext()) {
+                PendingRequest request = iterator.next();
+                if (request.expectedResponses().contains(responseType)) {
+                    pending = request;
+                    iterator.remove();
+                    break;
+                }
+            }
+        }
+        if (pending != null) {
+            clearCallbacksFor(pending.expectedResponses());
+            if (pending.errorConsumer() != null) {
+                pending.errorConsumer().accept(message);
+            }
+        } else {
+            handleError(message);
+        }
+    }
+
+    private void failAllPending(String message) {
+        List<PendingRequest> pending;
+        synchronized (this) {
+            pending = List.copyOf(pendingRequests);
+            pendingRequests.clear();
+        }
+        clearAllCallbacks();
+        Set<Consumer<String>> notified = new LinkedHashSet<>();
+        for (PendingRequest request : pending) {
+            if (request.errorConsumer() != null) {
+                notified.add(request.errorConsumer());
+            }
+        }
+        notified.forEach(consumer -> consumer.accept(message));
+    }
+
+    private void clearCallbacksFor(Set<String> responseTypes) {
+        if (responseTypes.contains(NetworkMessage.LOGIN_RESULT)) {
+            loginConsumer = null;
+            pendingLoginUsername = null;
+        }
+        if (responseTypes.contains(NetworkMessage.REGISTER_RESULT)) {
+            registerConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.AUCTION_LIST)) {
+            auctionConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.AUCTION_DETAIL_RESULT)) {
+            auctionDetailConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.BID_RESULT)) {
+            bidResultConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.PRODUCT_LIST_RESULT)) {
+            productListConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.PRODUCT_RESULT)
+                || responseTypes.contains(NetworkMessage.AUCTION_CANCEL_RESULT)) {
+            productResultConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.CREATE_AUCTION_RESULT)) {
+            createAuctionConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.USER_LOCK_RESULT)
+                || responseTypes.contains(NetworkMessage.USER_UNLOCK_RESULT)) {
+            adminActionConsumer = null;
+        }
+        if (responseTypes.contains(NetworkMessage.PAYMENT_RESULT)) {
+            onPaymentSuccess = null;
+            onPaymentError = null;
+        }
+    }
+
+    private void clearAllCallbacks() {
+        loginConsumer = null;
+        registerConsumer = null;
+        auctionConsumer = null;
+        auctionDetailConsumer = null;
+        bidConsumer = null;
+        bidResultConsumer = null;
+        auctionEndConsumer = null;
+        productListConsumer = null;
+        productResultConsumer = null;
+        createAuctionConsumer = null;
+        adminActionConsumer = null;
+        onPaymentSuccess = null;
+        onPaymentError = null;
+        pendingLoginUsername = null;
+        currentUserId = null;
+        currentUserRole = null;
+        currentUsername = null;
+    }
+
+    private record PendingRequest(
+            Set<String> expectedResponses,
+            Consumer<String> errorConsumer) {
     }
 
     public void requestSellerProducts(
             Consumer<List<ProductDetailDTO>> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.productListConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.PRODUCT_LIST, ""));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.PRODUCT_LIST, ""),
+                NetworkMessage.PRODUCT_LIST_RESULT,
+                errorConsumer);
     }
 
     public void createProduct(
@@ -314,9 +501,10 @@ public final class ClientSession {
             Consumer<ProductResultDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.productResultConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.PRODUCT_CREATE, input));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.PRODUCT_CREATE, input),
+                NetworkMessage.PRODUCT_RESULT,
+                errorConsumer);
     }
 
     public void updateProduct(
@@ -324,9 +512,10 @@ public final class ClientSession {
             Consumer<ProductResultDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.productResultConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.PRODUCT_UPDATE, update));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.PRODUCT_UPDATE, update),
+                NetworkMessage.PRODUCT_RESULT,
+                errorConsumer);
     }
 
     public void deleteProduct(
@@ -334,9 +523,10 @@ public final class ClientSession {
             Consumer<ProductResultDTO> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         this.productResultConsumer = resultConsumer;
-        this.errorConsumer = errorConsumer;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.PRODUCT_DELETE, productId));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.PRODUCT_DELETE, productId),
+                NetworkMessage.PRODUCT_RESULT,
+                errorConsumer);
     }
 
     public void createAuction(
@@ -344,9 +534,10 @@ public final class ClientSession {
             Consumer<ProductResultDTO> onSuccess,
             Consumer<String> onError) throws IOException {
         this.createAuctionConsumer = onSuccess;
-        this.errorConsumer = onError;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.CREATE_AUCTION, request));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.CREATE_AUCTION, request),
+                NetworkMessage.CREATE_AUCTION_RESULT,
+                onError);
     }
 
     /**
@@ -363,19 +554,12 @@ public final class ClientSession {
             Consumer<String> onError) throws IOException {
         this.onPaymentSuccess = onSuccess;
         this.onPaymentError = onError;
-        network.sendMessage(new NetworkMessage(
-                NetworkMessage.PAYMENT_REQUEST,
-                new PaymentRequestDTO(auctionId)));
-    }
-
-    public void createAuction(
-            AuctionCreateDTO request,
-            Consumer<ProductResultDTO> onSuccess,
-            Consumer<String> onError) throws IOException {
-        this.createAuctionConsumer = onSuccess;
-        this.errorConsumer = onError;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.AUCTION_CREATE, request));
+        sendRequest(
+                new NetworkMessage(
+                        NetworkMessage.PAYMENT_REQUEST,
+                        new PaymentRequestDTO(auctionId)),
+                NetworkMessage.PAYMENT_RESULT,
+                onError);
     }
 
     public void lockUser(
@@ -383,9 +567,10 @@ public final class ClientSession {
             Consumer<RegisterResultDTO> onSuccess,
             Consumer<String> onError) throws IOException {
         this.adminActionConsumer = onSuccess;
-        this.errorConsumer = onError;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.USER_LOCK, username));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.USER_LOCK, username),
+                NetworkMessage.USER_LOCK_RESULT,
+                onError);
     }
 
     public void unlockUser(
@@ -393,9 +578,10 @@ public final class ClientSession {
             Consumer<RegisterResultDTO> onSuccess,
             Consumer<String> onError) throws IOException {
         this.adminActionConsumer = onSuccess;
-        this.errorConsumer = onError;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.USER_UNLOCK, username));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.USER_UNLOCK, username),
+                NetworkMessage.USER_UNLOCK_RESULT,
+                onError);
     }
 
     public void cancelAuction(
@@ -403,8 +589,9 @@ public final class ClientSession {
             Consumer<ProductResultDTO> onSuccess,
             Consumer<String> onError) throws IOException {
         this.productResultConsumer = onSuccess;
-        this.errorConsumer = onError;
-        connect();
-        network.sendMessage(new NetworkMessage(NetworkMessage.AUCTION_CANCEL, auctionId));
+        sendRequest(
+                new NetworkMessage(NetworkMessage.AUCTION_CANCEL, auctionId),
+                NetworkMessage.AUCTION_CANCEL_RESULT,
+                onError);
     }
 }

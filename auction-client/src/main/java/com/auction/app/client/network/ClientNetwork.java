@@ -122,7 +122,7 @@ public class ClientNetwork {
             return;
         }
 
-        while (running && isConnected()) {
+        while (isCurrentInput(currentInput)) {
             try {
                 Object received = currentInput.readObject();
 
@@ -139,29 +139,31 @@ public class ClientNetwork {
                 }
 
             } catch (EOFException | SocketException e) {
-                if (running) {
-                    handleUnexpectedDisconnect(
-                            "Mất kết nối tới máy chủ."
-                    );
-                }
+                handleUnexpectedDisconnect(currentInput, "Mất kết nối tới máy chủ.");
                 break;
 
             } catch (IOException | ClassNotFoundException e) {
-                if (running) {
-                    handleUnexpectedDisconnect(
-                            "Lỗi đọc dữ liệu từ máy chủ: "
-                                    + e.getMessage()
-                    );
-                }
+                handleUnexpectedDisconnect(
+                        currentInput,
+                        "Lỗi đọc dữ liệu từ máy chủ: " + e.getMessage());
                 break;
             }
         }
     }
 
+    private synchronized boolean isCurrentInput(ObjectInputStream currentInput) {
+        return running && input == currentInput;
+    }
+
     /**
      * Xử lý khi kết nối bị mất ngoài ý muốn.
      */
-    private void handleUnexpectedDisconnect(String reason) {
+    private synchronized void handleUnexpectedDisconnect(
+            ObjectInputStream failedInput,
+            String reason) {
+        if (!running || input != failedInput) {
+            return;
+        }
         disconnect();
 
         Consumer<String> listener = disconnectListener;

@@ -57,14 +57,7 @@ public final class ServerNetwork implements AutoCloseable {
      */
 
     public ServerNetwork(int port) {
-        this(
-                port,
-                AuctionManager.getInstance(),
-                new AccountHandler(
-                        new com.auction.app.server.service.AccountService()),
-                new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
-                }),
-                new AccountService());
+        this(port, AuctionManager.getInstance(), new AccountService());
     }
 
     /**
@@ -74,14 +67,20 @@ public final class ServerNetwork implements AutoCloseable {
      * @param auctionManager manager xử lý nghiệp vụ đấu giá
      */
     public ServerNetwork(int port, AuctionManager auctionManager) {
+        this(port, auctionManager, new AccountService());
+    }
+
+    private ServerNetwork(
+            int port,
+            AuctionManager auctionManager,
+            AccountService accountService) {
         this(
                 port,
                 auctionManager,
-                new AccountHandler(
-                        new com.auction.app.server.service.AccountService()),
+                new AccountHandler(accountService),
                 new ProductCatalogHandler(new ConcurrentHashMap<>(), () -> {
                 }),
-                new AccountService());
+                accountService);
     }
 
     public ServerNetwork(

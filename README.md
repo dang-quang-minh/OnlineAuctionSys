@@ -1,6 +1,17 @@
 # OnlineAuctionSys
 Bài tập lớn của nhóm 7, lớp CS2043_3
 
+## Message tạo phiên đấu giá
+
+Client và server thống nhất dùng `CREATE_AUCTION` với thời lượng tính bằng phút:
+
+| Hướng | Type | Payload |
+|---|---|---|
+| Client → Server | `CREATE_AUCTION` | `CreateAuctionRequestDTO(productId: String, durationMinutes: long)` |
+| Server → Client | `CREATE_AUCTION_RESULT` | `ProductResultDTO(productId: String, success: boolean, message: String)`; khi tạo phiên, `productId` chứa mã phiên đấu giá |
+
+Yêu cầu chỉ hợp lệ với tài khoản `SELLER` và sản phẩm thuộc người bán đó. Giá khởi điểm lấy từ sản phẩm đã đăng, không truyền trong message. `AUCTION_CREATE` (giây) không còn là message được hỗ trợ.
+
 ## Build bằng Maven
 
 Từ thư mục gốc của dự án, chạy:
