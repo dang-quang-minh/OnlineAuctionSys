@@ -1,6 +1,5 @@
 package com.auction.app.server.network;
 
-import com.auction.app.common.dto.AuctionCreateDTO;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
@@ -109,8 +108,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
                  NetworkMessage.PRODUCT_DELETE ->
                     send(productCatalogHandler.handle(message, currentUser));
 
-            case NetworkMessage.CREATE_AUCTION,
-                 NetworkMessage.AUCTION_CREATE ->
+            case NetworkMessage.CREATE_AUCTION ->
                     handleCreateAuction(message);
 
             case NetworkMessage.PLACE_BID ->
@@ -142,16 +140,15 @@ final class ClientHandler implements Runnable, AutoCloseable {
         if (response == null) {
             return;
         }
-        // Kiểm tra trực tiếp loại thông điệp LOGIN_RESULT
         if (NetworkMessage.LOGIN_RESULT.equals(response.getType())) {
             if (response.getPayload() instanceof LoginResultDTO loginResult) {
-                System.out.println(">>> DEBUG: login payload = " + loginResult);
                 if (loginResult.success() && loginResult.userId() != null) {
                     this.currentUser = accountService.findById(loginResult.userId()).orElse(null);
+                } else {
+                    this.currentUser = null;
                 }
             }
         }
-        System.out.println(">>> DEBUG: currentUser sau login = " + currentUser);
     }
 
     boolean send(NetworkMessage message) {
@@ -186,12 +183,10 @@ final class ClientHandler implements Runnable, AutoCloseable {
      * Xác thực quyền bán hàng, kiểm tra dữ liệu đầu vào và khởi tạo phiên đấu giá mới
      * cho sản phẩm thuộc quyền sở hữu của người bán, sau đó gửi kết quả về client.
      *
-     * @param message thông điệp mạng chứa {@link CreateAuctionRequestDTO} hoặc {@link AuctionCreateDTO}
+     * @param message thông điệp mạng chứa {@link CreateAuctionRequestDTO}
      */
     private void handleCreateAuction(NetworkMessage message) {
-        String responseType = NetworkMessage.AUCTION_CREATE.equals(message.getType())
-                ? NetworkMessage.AUCTION_CREATE_RESULT
-                : NetworkMessage.CREATE_AUCTION_RESULT;
+        String responseType = NetworkMessage.CREATE_AUCTION_RESULT;
 
         if (currentUser == null
                 || !currentUser.canSell()
@@ -210,9 +205,6 @@ final class ClientHandler implements Runnable, AutoCloseable {
         if (message.getPayload() instanceof CreateAuctionRequestDTO req) {
             productId = req.productId();
             durationMinutes = req.durationMinutes();
-        } else if (message.getPayload() instanceof AuctionCreateDTO req) {
-            productId = req.productId();
-            durationMinutes = Math.max(1, req.durationSeconds() / 60);
         } else {
             sendCreateAuctionResult(
                     responseType,
@@ -271,7 +263,6 @@ final class ClientHandler implements Runnable, AutoCloseable {
     }
 
     private void handlePlaceBid(NetworkMessage message) {
-        System.out.println(">>> DEBUG: currentUser khi đặt giá = " + currentUser);
         if (currentUser == null) {
             sendError("Bạn cần đăng nhập để đặt giá.");
             return;

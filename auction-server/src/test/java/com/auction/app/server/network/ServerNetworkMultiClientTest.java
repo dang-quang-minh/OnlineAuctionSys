@@ -52,6 +52,7 @@ class ServerNetworkMultiClientTest {
         // Đăng ký tài khoản mẫu dùng RegisterRequestDTO
         accountService.register(new RegisterRequestDTO("bidder1", "bidder1@test.com", "pass123", "BIDDER"));
         accountService.register(new RegisterRequestDTO("bidder2", "bidder2@test.com", "pass123", "BIDDER"));
+        accountService.register(new RegisterRequestDTO("seller1", "seller1@test.com", "pass123", "SELLER"));
 
         // Tạo phiên đấu giá mẫu (dùng ID riêng tránh trùng các test khác)
         Seller seller = new Seller("S1", "seller1", "pass", "seller@test.com");
@@ -125,6 +126,79 @@ class ServerNetworkMultiClientTest {
     }
 
     @Test
+    void sellerAndAdminCannotPlaceBids() throws Exception {
+        try (TestClient seller = new TestClient(port);
+             TestClient admin = new TestClient(port)) {
+            login(seller, "seller1", "pass123");
+            login(admin, "admin", "admin123");
+
+            seller.send(new NetworkMessage(
+                    NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, "SEL-1001", 150.0)));
+            admin.send(new NetworkMessage(
+                    NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, "admin-001", 150.0)));
+
+            assertEquals(NetworkMessage.ERROR, seller.receive(3000).getType());
+            assertEquals(NetworkMessage.ERROR, admin.receive(3000).getType());
+        }
+    }
+
+    @Test
+    void bidderCannotLockUsersOrCancelAuctions() throws Exception {
+        try (TestClient client = new TestClient(port)) {
+            login(client, "bidder1", "pass123");
+
+            client.send(new NetworkMessage(NetworkMessage.USER_LOCK, "bidder2"));
+            assertEquals(NetworkMessage.ERROR, client.receive(3000).getType());
+
+            client.send(new NetworkMessage(NetworkMessage.AUCTION_CANCEL, testAuctionId));
+            assertEquals(NetworkMessage.ERROR, client.receive(3000).getType());
+        }
+    }
+
+    @Test
+    void bidderCannotImpersonateAnotherBidderOrSendWrongPayloadType() throws Exception {
+        String otherBidderId = accountService.findByUsername("bidder2").orElseThrow().getId();
+        try (TestClient client = new TestClient(port)) {
+            login(client, "bidder1", "pass123");
+
+            client.send(new NetworkMessage(
+                    NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, otherBidderId, 150.0)));
+            NetworkMessage spoofedBidResult = client.receive(3000);
+            assertEquals(NetworkMessage.ERROR, spoofedBidResult.getType());
+            assertTrue(String.valueOf(spoofedBidResult.getPayload()).contains("người dùng khác"));
+
+            client.send(new NetworkMessage(NetworkMessage.PLACE_BID, "not-a-bid-request"));
+            NetworkMessage invalidPayloadResult = client.receive(3000);
+            assertEquals(NetworkMessage.ERROR, invalidPayloadResult.getType());
+            assertTrue(String.valueOf(invalidPayloadResult.getPayload()).contains("Payload PLACE_BID"));
+        }
+    }
+
+    @Test
+    void failedLoginClearsAuthenticatedSocketSession() throws Exception {
+        String bidderId = accountService.findByUsername("bidder1").orElseThrow().getId();
+        try (TestClient client = new TestClient(port)) {
+            login(client, "bidder1", "pass123");
+
+            client.send(new NetworkMessage(
+                    NetworkMessage.LOGIN, new LoginDTO("bidder1", "wrong-password")));
+            NetworkMessage failedLogin = client.receive(3000);
+            assertEquals(NetworkMessage.LOGIN_RESULT, failedLogin.getType());
+            assertTrue(!((LoginResultDTO) failedLogin.getPayload()).success());
+
+            client.send(new NetworkMessage(
+                    NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, bidderId, 150.0)));
+            NetworkMessage bidResult = client.receive(3000);
+            assertEquals(NetworkMessage.ERROR, bidResult.getType());
+            assertTrue(String.valueOf(bidResult.getPayload()).contains("cần đăng nhập"));
+        }
+    }
+
+    @Test
     void multiClientsReceiveBroadcastAndOneDisconnectDoesNotCrashServer() throws Exception {
         try (TestClient client1 = new TestClient(port);
              TestClient client2 = new TestClient(port)) {
@@ -150,7 +224,6 @@ class ServerNetworkMultiClientTest {
             NetworkMessage c1MsgA = client1.receive(3000);
             NetworkMessage c1MsgB = client1.receive(3000);
             assertNotNull(c1MsgA);
-            System.out.println("c1MsgA Type: " + c1MsgA.getType() + " | Payload: " + c1MsgA.getPayload());
             assertNotNull(c1MsgB);
             Set<String> c1Types = Set.of(c1MsgA.getType(), c1MsgB.getType());
             assertTrue(c1Types.contains(NetworkMessage.BID_RESULT));
@@ -178,5 +251,19 @@ class ServerNetworkMultiClientTest {
             assertTrue(client2Types.contains(NetworkMessage.BID_RESULT));
             assertTrue(client2Types.contains(NetworkMessage.NEW_BID));
         }
+    }
+
+    private static LoginResultDTO login(
+            TestClient client,
+            String username,
+            String password) throws Exception {
+        client.send(new NetworkMessage(
+                NetworkMessage.LOGIN, new LoginDTO(username, password)));
+        NetworkMessage response = client.receive(3000);
+        assertNotNull(response);
+        assertEquals(NetworkMessage.LOGIN_RESULT, response.getType());
+        LoginResultDTO result = (LoginResultDTO) response.getPayload();
+        assertTrue(result.success());
+        return result;
     }
 }

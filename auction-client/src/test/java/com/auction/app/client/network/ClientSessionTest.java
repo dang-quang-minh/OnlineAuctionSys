@@ -2,6 +2,8 @@ package com.auction.app.client.network;
 
 import com.auction.app.common.dto.AuctionDTO;
 import com.auction.app.common.dto.AuctionDetailDTO;
+import com.auction.app.common.dto.AuctionEndDTO;
+import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientSessionTest {
@@ -122,6 +125,204 @@ class ClientSessionTest {
                 session.disconnect();
                 System.clearProperty("auction.server.host");
                 System.clearProperty("auction.server.port");
+            }
+        }
+    }
+
+    @Test
+    void failedLoginAfterSuccessfulLoginClearsSessionIdentity() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            CountDownLatch serverReady = new CountDownLatch(1);
+            Thread serverThread = new Thread(() -> {
+                serverReady.countDown();
+                try (Socket socket = server.accept()) {
+                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
+                    output.flush();
+                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
+                    input.readObject();
+                    output.writeObject(new NetworkMessage(
+                            NetworkMessage.LOGIN_RESULT,
+                            new LoginResultDTO(true, "ok", "BID-1001", "BIDDER")));
+                    output.flush();
+                    input.readObject();
+                    output.writeObject(new NetworkMessage(
+                            NetworkMessage.LOGIN_RESULT,
+                            new LoginResultDTO(false, "bad credentials", null, null)));
+                    output.flush();
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            serverThread.start();
+            assertTrue(serverReady.await(2, TimeUnit.SECONDS));
+
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port",
+                    Integer.toString(server.getLocalPort()));
+            CountDownLatch firstResponse = new CountDownLatch(1);
+            CountDownLatch secondResponse = new CountDownLatch(1);
+            ClientSession session = ClientSession.getInstance();
+            try {
+                session.login(
+                        "first_user",
+                        "pass123",
+                        result -> firstResponse.countDown(),
+                        message -> {
+                        });
+                assertTrue(firstResponse.await(2, TimeUnit.SECONDS));
+                assertEquals("BID-1001", session.getCurrentUserId());
+                assertEquals("BIDDER", session.getCurrentUserRole());
+                assertEquals("first_user", session.getCurrentUsername());
+
+                session.login(
+                        "second_user",
+                        "wrong",
+                        result -> secondResponse.countDown(),
+                        message -> {
+                        });
+                assertTrue(secondResponse.await(2, TimeUnit.SECONDS));
+                assertNull(session.getCurrentUserId());
+                assertNull(session.getCurrentUserRole());
+                assertNull(session.getCurrentUsername());
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
+            }
+        }
+    }
+
+    @Test
+    void interleavedEventsDoNotConsumeResponseOrMisrouteErrors() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            CountDownLatch serverReady = new CountDownLatch(1);
+            Thread serverThread = new Thread(() -> {
+                serverReady.countDown();
+                try (Socket socket = server.accept()) {
+                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
+                    output.flush();
+                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
+                    input.readObject();
+                    output.writeObject(new NetworkMessage(
+                            NetworkMessage.AUCTION_ENDED,
+                            new AuctionEndDTO("auc-event", null, 0, Instant.now())));
+                    output.writeObject(new NetworkMessage(
+                            NetworkMessage.NEW_BID,
+                            new BidDTO("bid-1", "auc-event", "bidder-1", 150, Instant.now())));
+                    output.writeObject(new NetworkMessage(
+                            NetworkMessage.CREATE_AUCTION_RESULT,
+                            new ProductResultDTO("auction-1", true, "created")));
+                    output.flush();
+
+                    input.readObject();
+                    output.writeObject(new NetworkMessage(
+                            NetworkMessage.ERROR, "detail failed"));
+                    output.flush();
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            serverThread.start();
+            assertTrue(serverReady.await(2, TimeUnit.SECONDS));
+
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port",
+                    Integer.toString(server.getLocalPort()));
+            CountDownLatch auctionEndReceived = new CountDownLatch(1);
+            CountDownLatch bidReceived = new CountDownLatch(1);
+            CountDownLatch createResponse = new CountDownLatch(1);
+            CountDownLatch detailError = new CountDownLatch(1);
+            AtomicReference<ProductResultDTO> created = new AtomicReference<>();
+            AtomicReference<String> error = new AtomicReference<>();
+            ClientSession session = ClientSession.getInstance();
+            session.setAuctionEndConsumer(result -> auctionEndReceived.countDown());
+            session.setBidConsumer(result -> bidReceived.countDown());
+            try {
+                session.createAuction(
+                        new CreateAuctionRequestDTO("product-1", 10),
+                        result -> {
+                            created.set(result);
+                            createResponse.countDown();
+                        },
+                        error::set);
+                assertTrue(auctionEndReceived.await(2, TimeUnit.SECONDS));
+                assertTrue(bidReceived.await(2, TimeUnit.SECONDS));
+                assertTrue(createResponse.await(2, TimeUnit.SECONDS));
+                assertEquals(new ProductResultDTO("auction-1", true, "created"), created.get());
+
+                session.requestAuctionDetail(
+                        "auc-event",
+                        result -> {
+                        },
+                        message -> {
+                            error.set(message);
+                            detailError.countDown();
+                        });
+                assertTrue(detailError.await(2, TimeUnit.SECONDS));
+                assertEquals("detail failed", error.get());
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
+            }
+        }
+    }
+
+    @Test
+    void disconnectFailsAndClearsAllPendingRequests() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            CountDownLatch requestsReceived = new CountDownLatch(1);
+            Thread serverThread = new Thread(() -> {
+                try (Socket socket = server.accept()) {
+                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
+                    output.flush();
+                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
+                    input.readObject();
+                    input.readObject();
+                    requestsReceived.countDown();
+                    input.readObject();
+                } catch (Exception ignored) {
+                    // Closing the client socket ends the pending read.
+                }
+            });
+            serverThread.start();
+
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port",
+                    Integer.toString(server.getLocalPort()));
+            CountDownLatch errorsReceived = new CountDownLatch(2);
+            AtomicReference<String> lastError = new AtomicReference<>();
+            ClientSession session = ClientSession.getInstance();
+            try {
+                session.createAuction(
+                        new CreateAuctionRequestDTO("product-1", 10),
+                        result -> {
+                        },
+                        message -> {
+                            lastError.set(message);
+                            errorsReceived.countDown();
+                        });
+                session.requestAuctionDetail(
+                        "auc-1",
+                        result -> {
+                        },
+                        message -> {
+                            lastError.set(message);
+                            errorsReceived.countDown();
+                        });
+                assertTrue(requestsReceived.await(2, TimeUnit.SECONDS));
+
+                session.disconnect();
+
+                assertTrue(errorsReceived.await(2, TimeUnit.SECONDS));
+                assertTrue(lastError.get().contains("đóng"));
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
             }
         }
     }
