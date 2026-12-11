@@ -118,7 +118,8 @@ class ServerNetworkMultiClientTest {
     @Test
     void unauthenticatedBidIsRejected() throws Exception {
         try (TestClient client = new TestClient(port)) {
-            client.send(new NetworkMessage(NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, "any-id", 150.0)));
+            client.send(new NetworkMessage(NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, "any-id", 150.0)));
             NetworkMessage res = client.receive(3000);
             assertNotNull(res);
             assertEquals(NetworkMessage.ERROR, res.getType());
@@ -218,7 +219,8 @@ class ServerNetworkMultiClientTest {
             String bidder2Id = ((LoginResultDTO) loginRes2.getPayload()).userId();
 
             // 3. Client 1 đặt giá 150.0
-            client1.send(new NetworkMessage(NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, bidder1Id, 150.0)));
+            client1.send(new NetworkMessage(NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, bidder1Id, 150.0)));
 
             // Client 1 nhận 2 messages: NEW_BID và BID_RESULT
             NetworkMessage c1MsgA = client1.receive(3000);
@@ -239,7 +241,8 @@ class ServerNetworkMultiClientTest {
             client1.close();
 
             // 5. Client 2 tiếp tục đặt giá 200.0 -> Server vẫn hoạt động bình thường
-            client2.send(new NetworkMessage(NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, bidder2Id, 200.0)));
+            client2.send(new NetworkMessage(NetworkMessage.PLACE_BID,
+                    new BidRequestDTO(testAuctionId, bidder2Id, 200.0)));
 
             // Client 2 nhận 2 messages cho lượt bid của mình
             NetworkMessage c2MsgA = client2.receive(3000);
