@@ -33,5 +33,6 @@ jobs:
         with:
           name: jacoco-reports
           path: |
+            auction-cilent/target/site/jacoco/
             auction-common/target/site/jacoco/
             auction-server/target/site/jacoco/
