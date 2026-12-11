@@ -70,6 +70,17 @@ public final class AuctionManager implements Subject, AutoCloseable {
         return InstanceHolder.INSTANCE;
     }
 
+    /**
+     * Tạo một instance {@link AuctionManager} độc lập với singleton mặc định.
+     * Dùng cho {@code ServerLauncher} khi khởi chạy nhiều vòng đời server liên tiếp
+     * hoặc chạy kiểm thử tắt/mở lại server mà không đụng trạng thái cũ trên RAM.
+     *
+     * @return đối tượng {@link AuctionManager} mới có bộ lập lịch (scheduler) riêng
+     */
+    public static AuctionManager createNew() {
+        return new AuctionManager();
+    }
+
     // Giữ API quản lý user hiện có; Job 2 không triển khai đăng nhập.
     public void registerUser(User user) {
         if (user != null) {
