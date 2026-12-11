@@ -7,6 +7,8 @@ import com.auction.app.common.model.user.Seller;
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,6 +53,24 @@ public class Auction implements Serializable {
             throws IOException, ClassNotFoundException {
         in.defaultReadObject();
         this.lock = new ReentrantLock();
+    }
+
+    @Serial
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        ObjectOutputStream.PutField fields = out.putFields();
+        fields.put("auctionId", auctionId);
+        fields.put("product", product);
+        fields.put("seller", seller);
+        fields.put("endsAt", endsAt);
+        lock.lock();
+        try {
+            fields.put("bids", new ArrayList<>(bids));
+            fields.put("currentPrice", currentPrice);
+            fields.put("status", status);
+        } finally {
+            lock.unlock();
+        }
+        out.writeFields();
     }
 
     // Constructor nhập thông tin chung cho phiên đấu giá

@@ -19,12 +19,12 @@ public class AuctionDataSnapshot implements Serializable {
     private Map<String, User> users;
     private Map<String, Product> products;
     private Map<String, Auction> auctions;
+    // Snapshot cũ không có cờ này, nên vẫn được phép khôi phục sản phẩm từ Seller hoặc Auction.
+    private boolean completeProductCatalog;
 
     // Khởi tạo snapshot rỗng với đủ 3 bản đồ dữ liệu để không bao giờ bị null
     public AuctionDataSnapshot() {
-        this.users = new HashMap<>();
-        this.products = new HashMap<>();
-        this.auctions = new HashMap<>();
+        this(null, null, null);
     }
 
     // Tạo bản sao độc lập (defensive copy) từ các map truyền vào để tránh thay đổi ngoài ý muốn khi ghi file
@@ -34,6 +34,7 @@ public class AuctionDataSnapshot implements Serializable {
             Map<String, Auction> auctions) {
         this.users = users != null ? new HashMap<>(users) : new HashMap<>();
         this.products = products != null ? new HashMap<>(products) : new HashMap<>();
+        this.completeProductCatalog = products != null;
         this.auctions = auctions != null ? new HashMap<>(auctions) : new HashMap<>();
     }
 
@@ -46,6 +47,7 @@ public class AuctionDataSnapshot implements Serializable {
         }
         if (this.products == null) {
             this.products = new HashMap<>();
+            this.completeProductCatalog = false;
         }
         if (this.auctions == null) {
             this.auctions = new HashMap<>();
@@ -65,9 +67,15 @@ public class AuctionDataSnapshot implements Serializable {
         return products;
     }
 
+    /** Cho biết danh mục đã được lưu đầy đủ, kể cả khi danh mục trống. */
+    public boolean hasCompleteProductCatalog() {
+        return completeProductCatalog;
+    }
+
     // Cập nhật danh sách sản phẩm trong snapshot, luôn chuẩn hóa null thành map rỗng
     public void setProducts(Map<String, Product> products) {
         this.products = products != null ? new HashMap<>(products) : new HashMap<>();
+        this.completeProductCatalog = products != null;
     }
 
     public Map<String, Auction> getAuctions() {

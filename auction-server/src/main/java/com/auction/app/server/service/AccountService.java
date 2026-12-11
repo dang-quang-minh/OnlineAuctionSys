@@ -4,8 +4,6 @@ import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
-import com.auction.app.common.model.Auction;
-import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Admin;
 import com.auction.app.common.model.user.Bidder;
 import com.auction.app.common.model.user.Seller;
@@ -13,9 +11,11 @@ import com.auction.app.common.model.user.User;
 import com.auction.app.server.repository.AuctionDataSnapshot;
 import com.auction.app.server.repository.StorageRepository;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -38,8 +38,8 @@ public class AccountService {
     private final ConcurrentMap<String, User> usersById = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, User> usersByUsername = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, AtomicInteger> roleCounters = new ConcurrentHashMap<>();
-    // Khóa đồng bộ thao tác đọc-ghép-ghi file snapshot khi chạy độc lập (không có callback ngoài)
-    private final Object persistenceLock = new Object();
+    // Khi chạy trong server, dùng cùng khóa với các lần ghi snapshot tổng hợp.
+    private final Object persistenceLock;
     private final StorageRepository storageRepository;
     private final String storagePath;
     // Callback lưu snapshot tổng hợp (users + products + auctions) do ServerLauncher gắn vào
@@ -60,11 +60,30 @@ public class AccountService {
             StorageRepository storageRepository,
             String storagePath,
             Runnable onStateChanged) {
+        this(storageRepository, storagePath, onStateChanged, new Object());
+        loadFromStorageIfAvailable();
+    }
+
+    /** Dùng snapshot đã nạp chung với phần khôi phục sản phẩm và phiên của server. */
+    public AccountService(
+            StorageRepository storageRepository,
+            String storagePath,
+            Object persistenceLock,
+            AuctionDataSnapshot snapshot) {
+        this(storageRepository, storagePath, null, persistenceLock);
+        restoreUsers(snapshot);
+    }
+
+    private AccountService(
+            StorageRepository storageRepository,
+            String storagePath,
+            Runnable onStateChanged,
+            Object persistenceLock) {
         this.storageRepository = storageRepository;
         this.storagePath = storagePath;
+        this.persistenceLock = Objects.requireNonNull(persistenceLock, "persistenceLock");
         this.onStateChanged = onStateChanged;
         seedDefaultAccounts();
-        loadFromStorageIfAvailable();
     }
 
     /**
@@ -161,31 +180,31 @@ public class AccountService {
             return new RegisterResultDTO(false, "Vai trò không hợp lệ. Chỉ chấp nhận BIDDER hoặc SELLER.");
         }
 
-        // Kiểm tra nhanh trùng tên đăng nhập (không phân biệt chữ hoa / chữ thường)
         String lookupKey = username.toLowerCase(Locale.ROOT);
-        if (usersByUsername.containsKey(lookupKey)) {
-            return new RegisterResultDTO(false, "Tên đăng nhập đã tồn tại.");
-        }
+        synchronized (persistenceLock) {
+            if (usersByUsername.containsKey(lookupKey)) {
+                return new RegisterResultDTO(false, "Tên đăng nhập đã tồn tại.");
+            }
 
-        // Sinh ID mới, băm mật khẩu bằng SHA-256 và tạo thực thể Seller hoặc Bidder tương ứng
-        String userId = generateUserId(roleStr);
-        String hashedPassword = User.hashPassword(password);
-        User newUser;
-        if ("SELLER".equals(roleStr)) {
-            newUser = new Seller(userId, username, hashedPassword, email);
-        } else {
-            newUser = new Bidder(userId, username, hashedPassword, email);
+            String userId = generateUserId(roleStr);
+            String hashedPassword = User.hashPassword(password);
+            User newUser = "SELLER".equals(roleStr)
+                    ? new Seller(userId, username, hashedPassword, email)
+                    : new Bidder(userId, username, hashedPassword, email);
+            registerUserInternal(newUser);
+            try {
+                persistState();
+                return new RegisterResultDTO(true, "Đăng ký thành công.");
+            } catch (RuntimeException exception) {
+                usersById.remove(userId, newUser);
+                usersByUsername.remove(lookupKey, newUser);
+                if (!(exception instanceof UncheckedIOException)) {
+                    throw exception;
+                }
+                LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu tài khoản mới.", exception);
+                return new RegisterResultDTO(false, "Không thể lưu tài khoản. Vui lòng thử lại.");
+            }
         }
-
-        // Dùng putIfAbsent để chống trường hợp 2 luồng đăng ký trùng username tại cùng thời điểm
-        if (usersByUsername.putIfAbsent(lookupKey, newUser) != null) {
-            return new RegisterResultDTO(false, "Tên đăng nhập đã tồn tại.");
-        }
-        usersById.put(userId, newUser);
-
-        // Lưu trạng thái mới xuống snapshot mà không làm mất sản phẩm hay phiên đấu giá đã có
-        persistState();
-        return new RegisterResultDTO(true, "Đăng ký thành công.");
     }
 
     /**
@@ -204,72 +223,82 @@ public class AccountService {
             return new LoginResultDTO(false, "Tên đăng nhập và mật khẩu không được để trống.", null, null);
         }
 
-        // Tra cứu tài khoản theo username và đối chiếu mật khẩu đã băm
-        User user = usersByUsername.get(username.toLowerCase(Locale.ROOT));
-        if (user == null || !user.authenticate(password)) {
-            return new LoginResultDTO(false, "Tên đăng nhập hoặc mật khẩu không chính xác.", null, null);
-        }
+        synchronized (persistenceLock) {
+            User user = usersByUsername.get(username.toLowerCase(Locale.ROOT));
+            if (user == null || !user.authenticate(password)) {
+                return new LoginResultDTO(false, "Tên đăng nhập hoặc mật khẩu không chính xác.", null, null);
+            }
 
-        // Từ chối đăng nhập nếu tài khoản đang bị quản trị viên khóa
-        if (!user.isActive()) {
-            return new LoginResultDTO(false, "Tài khoản của bạn đã bị khóa bởi quản trị viên.", null, null);
+            if (!user.isActive()) {
+                return new LoginResultDTO(false, "Tài khoản của bạn đã bị khóa bởi quản trị viên.", null, null);
+            }
+            return new LoginResultDTO(true, "Đăng nhập thành công.", user.getId(), user.getRole());
         }
-
-        return new LoginResultDTO(true, "Đăng nhập thành công.", user.getId(), user.getRole());
     }
 
     /**
      * Khóa tài khoản người dùng bởi quản trị viên và lưu lại trạng thái.
      */
     public boolean lockUser(String username) {
-        if (username == null || username.isBlank()) {
-            return false;
-        }
-        User user = usersByUsername.get(username.trim().toLowerCase(Locale.ROOT));
-        if (user != null) {
-            user.setActive(false);
-            persistState();
-            return true;
-        }
-        return false;
+        return setUserActive(username, false);
     }
 
     /**
      * Mở khóa tài khoản người dùng và lưu lại trạng thái.
      */
     public boolean unlockUser(String username) {
+        return setUserActive(username, true);
+    }
+
+    private boolean setUserActive(String username, boolean active) {
         if (username == null || username.isBlank()) {
             return false;
         }
-        User user = usersByUsername.get(username.trim().toLowerCase(Locale.ROOT));
-        if (user != null) {
-            user.setActive(true);
-            persistState();
-            return true;
+        synchronized (persistenceLock) {
+            User user = usersByUsername.get(username.trim().toLowerCase(Locale.ROOT));
+            if (user == null) {
+                return false;
+            }
+            boolean wasActive = user.isActive();
+            user.setActive(active);
+            try {
+                persistState();
+                return true;
+            } catch (RuntimeException exception) {
+                user.setActive(wasActive);
+                throw exception;
+            }
         }
-        return false;
     }
 
     public Optional<User> findById(String userId) {
         if (userId == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(usersById.get(userId));
+        synchronized (persistenceLock) {
+            return Optional.ofNullable(usersById.get(userId));
+        }
     }
 
     public Optional<User> findByUsername(String username) {
         if (username == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(usersByUsername.get(username.trim().toLowerCase(Locale.ROOT)));
+        synchronized (persistenceLock) {
+            return Optional.ofNullable(usersByUsername.get(username.trim().toLowerCase(Locale.ROOT)));
+        }
     }
 
     public Map<String, User> getAllUsers() {
-        return new HashMap<>(usersById);
+        synchronized (persistenceLock) {
+            return new HashMap<>(usersById);
+        }
     }
 
     public void save() {
-        persistState();
+        synchronized (persistenceLock) {
+            persistState();
+        }
     }
 
     public void load() {
@@ -288,28 +317,15 @@ public class AccountService {
             return;
         }
 
-        synchronized (persistenceLock) {
-            try {
-                // Đọc lại snapshot hiện có trên đĩa để giữ nguyên danh sách sản phẩm và phiên đấu giá
-                Map<String, Product> existingProducts = new HashMap<>();
-                Map<String, Auction> existingAuctions = new HashMap<>();
-                AuctionDataSnapshot existing = loadSnapshotQuietly();
-                if (existing != null) {
-                    if (existing.getProducts() != null) {
-                        existingProducts.putAll(existing.getProducts());
-                    }
-                    if (existing.getAuctions() != null) {
-                        existingAuctions.putAll(existing.getAuctions());
-                    }
-                }
-
-                // Đóng gói danh sách tài khoản mới cùng với sản phẩm & phiên đã bảo toàn rồi ghi xuống đĩa
-                AuctionDataSnapshot updatedSnapshot = new AuctionDataSnapshot(
-                        usersById, existingProducts, existingAuctions);
-                storageRepository.save(storagePath, updatedSnapshot);
-            } catch (IOException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu dữ liệu tài khoản xuống file.", e);
+        try {
+            AuctionDataSnapshot snapshot = loadSnapshotQuietly();
+            if (snapshot == null) {
+                snapshot = new AuctionDataSnapshot();
             }
+            snapshot.setUsers(usersById);
+            storageRepository.save(storagePath, snapshot);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Không thể lưu dữ liệu tài khoản.", exception);
         }
     }
 
@@ -321,25 +337,24 @@ public class AccountService {
         }
 
         synchronized (persistenceLock) {
-            AuctionDataSnapshot snapshot = loadSnapshotQuietly();
-            if (snapshot == null || snapshot.getUsers() == null) {
-                return;
-            }
-
-            // Nạp từng tài khoản hợp lệ vào bộ nhớ và đảm bảo tài khoản admin luôn hoạt động
-            for (User user : snapshot.getUsers().values()) {
-                if (user == null || user.getId() == null || user.getUsername() == null) {
-                    continue;
-                }
-                if ("admin".equalsIgnoreCase(user.getUsername())) {
-                    user.setActive(true);
-                }
-                registerUserInternal(user);
-            }
-
-            // Đặt lại cache bộ đếm vai trò để lần sinh ID tiếp theo luôn tính từ mã lớn nhất sau khi khôi phục
-            roleCounters.clear();
+            restoreUsers(loadSnapshotQuietly());
         }
+    }
+
+    private void restoreUsers(AuctionDataSnapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        for (User user : snapshot.getUsers().values()) {
+            if (user == null || user.getId() == null || user.getUsername() == null) {
+                continue;
+            }
+            if ("admin".equalsIgnoreCase(user.getUsername())) {
+                user.setActive(true);
+            }
+            registerUserInternal(user);
+        }
+        roleCounters.clear();
     }
 
     // Tiện ích đọc file snapshot an toàn: tự xử lý lỗi I/O, thiếu lớp hoặc sai kiểu đối tượng

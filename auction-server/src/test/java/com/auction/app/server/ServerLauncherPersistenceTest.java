@@ -17,15 +17,22 @@ import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.AuctionStatus;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
+import com.auction.app.server.repository.AuctionDataSnapshot;
+import com.auction.app.server.repository.FileStorageRepository;
+import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -36,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -101,6 +109,10 @@ class ServerLauncherPersistenceTest {
                 ProductResultDTO createAucResult = assertInstanceOf(ProductResultDTO.class, createAucMsg.getPayload());
                 assertTrue(createAucResult.success());
                 auctionId = createAucResult.productId();
+
+                // Kiểm tra file ngay sau phản hồi tạo phiên, trước cả bid đầu tiên lẫn lần lưu khi đóng server.
+                AuctionDataSnapshot saved = new FileStorageRepository().load(snapshotFile.toString());
+                assertEquals(AuctionStatus.RUNNING, saved.getAuctions().get(auctionId).getStatus());
 
                 // Xác nhận tích hợp Job 4 (inAuctionChecker): sản phẩm đang đấu giá bị chặn sửa/xóa
                 seller.send(new NetworkMessage(
@@ -326,6 +338,175 @@ class ServerLauncherPersistenceTest {
             LoginResultDTO relogin = login(client, "clean_after_corrupt", "pass123");
             assertTrue(relogin.success());
             assertEquals("BIDDER", relogin.role());
+        }
+    }
+
+    @Test
+    void failedRegisterDoesNotPublishAccountAndAllowsRetry(@TempDir Path tempDir) throws Exception {
+        Path snapshotFile = Files.createDirectory(tempDir.resolve("blocked.dat"));
+        Files.writeString(snapshotFile.resolve("marker"), "blocked");
+        String username = "retry_bidder";
+        String email = "retry@test.com";
+        String password = "pass123";
+
+        try (var server = ServerLauncher.start(0, snapshotFile);
+             var client = new TestSocketClient(server.getPort())) {
+            assertFalse(register(client, username, email, password, "BIDDER").success());
+            assertFalse(login(client, username, password).success());
+            assertTrue(server.getAccountService().findByUsername(username).isEmpty());
+            assertEquals(1, server.getAccountService().getAllUsers().size());
+        }
+
+        Files.move(snapshotFile, tempDir.resolve("blocked-directory"));
+        try (var server = ServerLauncher.start(0, snapshotFile);
+             var client = new TestSocketClient(server.getPort())) {
+            assertFalse(login(client, username, password).success());
+            assertTrue(register(client, username, email, password, "BIDDER").success());
+        }
+        try (var server = ServerLauncher.start(0, snapshotFile);
+             var client = new TestSocketClient(server.getPort())) {
+            assertTrue(login(client, username, password).success());
+        }
+    }
+
+    @Test
+    void failedSnapshotLeavesAuctionUnpublishedAndCatalogUnchanged(@TempDir Path tempDir) throws Exception {
+        Path snapshotFile = tempDir.resolve("snapshot.dat");
+        try (var server = ServerLauncher.start(0, snapshotFile);
+             var client = new TestSocketClient(server.getPort())) {
+            assertTrue(register(client, "seller_retry", "seller@test.com", "pass123", "SELLER").success());
+            LoginResultDTO login = login(client, "seller_retry", "pass123");
+            assertTrue(login.success());
+            ProductInputDTO product = new ProductInputDTO("ART", "Original", 1000.0, "Artist", null, null);
+            ProductResultDTO created = createProduct(client, product);
+            assertTrue(created.success());
+            String productId = created.productId();
+
+            Path backup = Files.move(snapshotFile, tempDir.resolve("backup.dat"));
+            Files.createDirectory(snapshotFile);
+            Files.writeString(snapshotFile.resolve("marker"), "blocked");
+
+            assertFalse(createAuction(client, productId).success());
+            assertTrue(server.getAuctionManager().getAllAuctions().isEmpty());
+
+            assertFalse(createProduct(client, product).success());
+            assertEquals(1, server.getProductStore().size());
+            Seller seller = assertInstanceOf(Seller.class,
+                    server.getAccountService().findById(login.userId()).orElseThrow());
+            assertEquals(List.of(productId), seller.getProducts().stream().map(item -> item.getId()).toList());
+
+            Files.move(snapshotFile, tempDir.resolve("blocked-directory"));
+            Files.move(backup, snapshotFile);
+            ProductResultDTO retried = createAuction(client, productId);
+            assertTrue(retried.success());
+            AuctionDataSnapshot saved = new FileStorageRepository().load(snapshotFile.toString());
+            assertEquals(1, saved.getAuctions().size());
+            assertTrue(saved.getAuctions().containsKey(retried.productId()));
+        }
+    }
+
+    @Test
+    void savingSnapshotCopiesSellerProductsBeforeSerialization(@TempDir Path tempDir) throws Exception {
+        Path snapshotFile = tempDir.resolve("concurrent.dat");
+        FileStorageRepository repository = new FileStorageRepository();
+        try (var server = ServerLauncher.start(0, snapshotFile);
+             var executor = Executors.newSingleThreadExecutor()) {
+            var service = server.getAccountService();
+            assertTrue(service.register(
+                    new RegisterRequestDTO("seller_race", "seller@test.com", "pass123", "SELLER")).success());
+            Seller seller = assertInstanceOf(Seller.class, service.findByUsername("seller_race").orElseThrow());
+            BlockingArt first = new BlockingArt(seller.getId());
+            seller.addProduct(first);
+
+            var pendingSave = executor.submit(server::saveSnapshot);
+            try {
+                assertTrue(first.writeStarted.await(5, TimeUnit.SECONDS));
+                seller.addProduct(new Art("second", seller.getId(), "Second", 20.0, "Artist"));
+            } finally {
+                first.continueWrite.countDown();
+            }
+            pendingSave.get(5, TimeUnit.SECONDS);
+
+            AuctionDataSnapshot firstSnapshot = repository.load(snapshotFile.toString());
+            Seller savedSeller = assertInstanceOf(Seller.class, firstSnapshot.getUsers().get(seller.getId()));
+            assertEquals(List.of("first"), savedSeller.getProducts().stream().map(item -> item.getId()).toList());
+
+            server.saveSnapshot();
+            AuctionDataSnapshot secondSnapshot = repository.load(snapshotFile.toString());
+            Seller updatedSeller = assertInstanceOf(Seller.class, secondSnapshot.getUsers().get(seller.getId()));
+            assertEquals(2, updatedSeller.getProducts().size());
+        }
+    }
+
+    @Test
+    void restoresLegacyProductStoredOnlyInAuction(@TempDir Path tempDir) throws Exception {
+        Path snapshotFile = tempDir.resolve("legacy.dat");
+        Seller seller = new Seller("SEL-1001", "legacy_seller", "pass123", "seller@test.com");
+        Art product = new Art("legacy-product", seller.getId(), "Legacy", 100.0, "Artist");
+        Auction auction = new Auction("legacy-auction", product, seller, Instant.now().plusSeconds(120));
+        auction.start();
+        var snapshot = new AuctionDataSnapshot(
+                Map.of(seller.getId(), seller), null, Map.of(auction.getAuctionId(), auction));
+        new FileStorageRepository().save(snapshotFile.toString(), snapshot);
+
+        try (var server = ServerLauncher.start(0, snapshotFile)) {
+            Auction restored = server.getAuctionManager().getAuction(auction.getAuctionId()).orElseThrow();
+            Seller restoredSeller = assertInstanceOf(Seller.class,
+                    server.getAccountService().findById(seller.getId()).orElseThrow());
+            assertSame(restored.getProduct(), server.getProductStore().get(product.getId()));
+            assertEquals(List.of(restored.getProduct()), restoredSeller.getProducts());
+        }
+    }
+
+    @Test
+    void completeCatalogDoesNotReviveDeletedProductFromFinishedAuction(@TempDir Path tempDir) throws Exception {
+        Path snapshotFile = tempDir.resolve("modern.dat");
+        Seller seller = new Seller("SEL-1001", "seller_deleted", "pass123", "seller@test.com");
+        Art product = new Art("deleted-product", seller.getId(), "Deleted", 100.0, "Artist");
+        Auction auction = new Auction("finished-auction", product, seller, Instant.now().plusSeconds(120));
+        auction.start();
+        auction.finish();
+        var snapshot = new AuctionDataSnapshot(
+                Map.of(seller.getId(), seller), Map.of(), Map.of(auction.getAuctionId(), auction));
+        new FileStorageRepository().save(snapshotFile.toString(), snapshot);
+
+        try (var server = ServerLauncher.start(0, snapshotFile)) {
+            assertTrue(server.getProductStore().isEmpty());
+            Auction restored = server.getAuctionManager().getAuction(auction.getAuctionId()).orElseThrow();
+            assertEquals(product.getId(), restored.getProduct().getId());
+            assertEquals(AuctionStatus.FINISHED, restored.getStatus());
+        }
+    }
+
+    private static ProductResultDTO createAuction(TestSocketClient seller, String productId) throws Exception {
+        seller.send(new NetworkMessage(NetworkMessage.CREATE_AUCTION, new CreateAuctionRequestDTO(productId, 10)));
+        NetworkMessage response = seller.receiveOfType(NetworkMessage.CREATE_AUCTION_RESULT, 3000);
+        assertNotNull(response);
+        return assertInstanceOf(ProductResultDTO.class, response.getPayload());
+    }
+
+    private static final class BlockingArt extends Art {
+        @Serial
+        private static final long serialVersionUID = 1L;
+        private final transient CountDownLatch writeStarted = new CountDownLatch(1);
+        private final transient CountDownLatch continueWrite = new CountDownLatch(1);
+
+        private BlockingArt(String sellerId) {
+            super("first", sellerId, "First", 10.0, "Artist");
+        }
+
+        @Serial
+        private void writeObject(ObjectOutputStream out) throws IOException {
+            writeStarted.countDown();
+            try {
+                if (!continueWrite.await(5, TimeUnit.SECONDS)) {
+                    throw new IOException("Timed out waiting for product change.");
+                }
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IOException(exception);
+            }
+            out.defaultWriteObject();
         }
     }
 
