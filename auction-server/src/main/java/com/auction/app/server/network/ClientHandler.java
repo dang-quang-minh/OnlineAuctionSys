@@ -1,0 +1,383 @@
+package com.auction.app.server.network;
+
+import com.auction.app.common.dto.CreateAuctionRequestDTO;
+import com.auction.app.common.dto.LoginResultDTO;
+import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.ProductResultDTO;
+import com.auction.app.common.model.Auction;
+import com.auction.app.common.model.product.Product;
+import com.auction.app.common.model.user.Seller;
+import com.auction.app.common.model.user.User;
+import com.auction.app.server.service.AccountService;
+import com.auction.app.server.service.AuctionManager;
+import com.auction.app.common.dto.PaymentRequestDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.net.Socket;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * Xử lý tuần tự message của một client trên một worker riêng.
+ */
+final class ClientHandler implements Runnable, AutoCloseable {
+
+    private static final System.Logger LOGGER =
+            System.getLogger(ClientHandler.class.getName());
+
+    private final Socket socket;
+    private final MessageDispatcher dispatcher;
+    private final AuctionManager auctionManager;
+    private final ProductCatalogHandler productCatalogHandler;
+    private final Consumer<ClientHandler> onClose;
+    private final Consumer<ClientHandler> onReady;
+    private final Object writeLock = new Object();
+
+    private ObjectOutputStream output;
+    private ObjectInputStream input;
+    private volatile boolean open = true;
+    private volatile User currentUser;
+    private AccountService accountService;
+
+    ClientHandler(
+            Socket socket,
+            MessageDispatcher dispatcher,
+            AuctionManager auctionManager,
+            ProductCatalogHandler productCatalogHandler,
+            Consumer<ClientHandler> onClose,
+            Consumer<ClientHandler> onReady,
+            AccountService accountService) {
+        this.socket = Objects.requireNonNull(socket, "socket");
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
+        this.productCatalogHandler =
+                Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
+        this.onClose = Objects.requireNonNull(onClose, "onClose");
+        this.onReady = Objects.requireNonNull(onReady, "onReady");
+        this.accountService = Objects.requireNonNull(accountService, "accountService");
+    }
+
+    @Override
+    public void run() {
+        try (Socket managedSocket = socket) {
+            output = new ObjectOutputStream(managedSocket.getOutputStream());
+            output.flush();
+            input = new ObjectInputStream(managedSocket.getInputStream());
+            onReady.accept(this);
+
+            while (open) {
+                Object value = input.readObject();
+                if (!(value instanceof NetworkMessage message)) {
+                    sendError("Message không hợp lệ.");
+                    continue;
+                }
+                handle(message);
+            }
+        } catch (EOFException exception) {
+            LOGGER.log(System.Logger.Level.DEBUG, "Client đã đóng kết nối.", exception);
+        } catch (IOException | ClassNotFoundException exception) {
+            if (open) {
+                LOGGER.log(System.Logger.Level.INFO, "Lỗi kết nối client.", exception);
+            }
+        } finally {
+            open = false;
+            onClose.accept(this);
+            closeStreams();
+        }
+    }
+
+    /**
+     * Điều phối các thông điệp nhận được từ client tới bộ xử lý tương ứng
+     * (quản lý danh mục sản phẩm, tạo phiên đấu giá, thanh toán hoặc dispatcher chung).
+     *
+     * @param message thông điệp mạng nhận được từ luồng đọc của client
+     * @throws IOException nếu xảy ra lỗi gửi phản hồi qua luồng ghi socket
+     */
+    private void handle(NetworkMessage message) throws IOException {
+        switch (message.getType()) {
+            case NetworkMessage.PRODUCT_LIST,
+                 NetworkMessage.PRODUCT_CREATE,
+                 NetworkMessage.PRODUCT_UPDATE,
+                 NetworkMessage.PRODUCT_DELETE ->
+                    send(productCatalogHandler.handle(message, currentUser));
+
+            case NetworkMessage.CREATE_AUCTION ->
+                    handleCreateAuction(message);
+
+            case NetworkMessage.PLACE_BID ->
+                    handlePlaceBid(message);
+
+            case NetworkMessage.USER_LOCK,
+                 NetworkMessage.USER_UNLOCK,
+                 NetworkMessage.AUCTION_CANCEL ->
+                    handleAdminAction(message);
+
+            case NetworkMessage.PAYMENT_REQUEST -> handlePayment(message);
+            default -> {
+                NetworkMessage response = dispatcher.dispatch(message);
+                updateSessionUser(response);
+                if (response != null) {
+                    send(response);
+                }
+            }
+        }
+    }
+
+    /**
+     * Cập nhật danh tính người dùng ({@code currentUser}) cho phiên kết nối hiện tại
+     * nếu phản hồi từ dispatcher là kết quả đăng nhập thành công.
+     *
+     * @param response thông điệp phản hồi vừa được xử lý từ {@link MessageDispatcher}
+     */
+    private void updateSessionUser(NetworkMessage response) {
+        if (response == null) {
+            return;
+        }
+        if (NetworkMessage.LOGIN_RESULT.equals(response.getType())) {
+            if (response.getPayload() instanceof LoginResultDTO loginResult) {
+                if (loginResult.success() && loginResult.userId() != null) {
+                    this.currentUser = accountService.findById(loginResult.userId()).orElse(null);
+                } else {
+                    this.currentUser = null;
+                }
+            }
+        }
+    }
+
+    boolean send(NetworkMessage message) {
+        if (!open || message == null) {
+            return false;
+        }
+        try {
+            synchronized (writeLock) {
+                if (output == null) {
+                    return false;
+                }
+                output.writeObject(message);
+                output.flush();
+                output.reset();
+            }
+            return true;
+        } catch (IOException exception) {
+            close();
+            return false;
+        }
+    }
+
+    private void sendError(String message) {
+        send(new NetworkMessage(
+                NetworkMessage.ERROR,
+                message == null || message.isBlank()
+                        ? "Yêu cầu bị từ chối."
+                        : message));
+    }
+
+    /**
+     * Xác thực quyền bán hàng, kiểm tra dữ liệu đầu vào và khởi tạo phiên đấu giá mới
+     * cho sản phẩm thuộc quyền sở hữu của người bán, sau đó gửi kết quả về client.
+     *
+     * @param message thông điệp mạng chứa {@link CreateAuctionRequestDTO}
+     */
+    private void handleCreateAuction(NetworkMessage message) {
+        String responseType = NetworkMessage.CREATE_AUCTION_RESULT;
+
+        if (currentUser == null
+                || !currentUser.canSell()
+                || !(currentUser instanceof Seller seller)) {
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(
+                            null,
+                            false,
+                            "Chỉ người bán (SELLER) mới có quyền tạo phiên đấu giá."));
+            return;
+        }
+
+        final String productId;
+        final long durationMinutes;
+        if (message.getPayload() instanceof CreateAuctionRequestDTO req) {
+            productId = req.productId();
+            durationMinutes = req.durationMinutes();
+        } else {
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(null, false, "Dữ liệu tạo phiên không hợp lệ."));
+            return;
+        }
+
+        if (durationMinutes <= 0) {
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(
+                            null,
+                            false,
+                            "Thời lượng đấu giá phải lớn hơn 0 phút."));
+            return;
+        }
+
+        Product product =
+                productCatalogHandler.findOwnedProduct(productId, seller);
+        if (product == null) {
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(
+                            null,
+                            false,
+                            "Không tìm thấy sản phẩm thuộc quyền sở hữu của bạn."));
+            return;
+        }
+
+        try {
+            String auctionId = "AUC-" + UUID.randomUUID()
+                    .toString()
+                    .substring(0, 8)
+                    .toUpperCase(Locale.ROOT);
+            Instant endsAt = Instant.now()
+                    .plus(Duration.ofMinutes(durationMinutes));
+
+            Auction auction = new Auction(auctionId, product, seller, endsAt);
+            auction.start();
+            auctionManager.createAuction(auction);
+
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(
+                            auctionId,
+                            true,
+                            "Đã mở phiên đấu giá " + auctionId + " thành công."));
+        } catch (RuntimeException exception) {
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(
+                            null,
+                            false,
+                            "Không thể tạo phiên: " + exception.getMessage()));
+        }
+    }
+
+    private void handlePlaceBid(NetworkMessage message) {
+        if (currentUser == null) {
+            sendError("Bạn cần đăng nhập để đặt giá.");
+            return;
+        }
+        if (!(currentUser instanceof com.auction.app.common.model.user.Bidder)) {
+            sendError("Chỉ tài khoản người mua (BIDDER) mới có quyền đặt giá.");
+            return;
+        }
+        if (!(message.getPayload() instanceof com.auction.app.common.dto.BidRequestDTO request)) {
+            sendError("Payload PLACE_BID không hợp lệ.");
+            return;
+        }
+        if (!currentUser.getId().equals(request.bidderId())) {
+            sendError("Không thể đặt giá thay cho người dùng khác.");
+            return;
+        }
+
+        NetworkMessage response = dispatcher.dispatch(message);
+        if (response != null) {
+            send(response);
+        }
+    }
+
+    private void handleAdminAction(NetworkMessage message) {
+        if (currentUser == null || !(currentUser instanceof com.auction.app.common.model.user.Admin)) {
+            sendError("Chỉ quản trị viên (ADMIN) mới có quyền thực hiện thao tác này.");
+            return;
+        }
+        NetworkMessage response = dispatcher.dispatch(message);
+        if (response != null) {
+            send(response);
+        }
+    }
+
+    /**
+     * Xác thực phiên đăng nhập và xử lý yêu cầu thanh toán từ client,
+     * sau đó gửi kết quả thanh toán về qua socket.
+     *
+     * @param message thông điệp mạng chứa {@link PaymentRequestDTO}
+     */
+    private void handlePayment(NetworkMessage message) {
+        //Xác thực phiên đăng nhập.
+        if (currentUser == null) {
+            send(new NetworkMessage(
+                    NetworkMessage.PAYMENT_RESULT,
+                    new PaymentResultDTO(null, false, "Vui lòng đăng nhập trước khi thanh toán.")));
+            return;
+        }
+
+        //Kiểm tra dữ liệu đầu vào.
+        if (!(message.getPayload() instanceof PaymentRequestDTO request)
+                || request.auctionId() == null
+                || request.auctionId().isBlank()) {
+            send(new NetworkMessage(
+                    NetworkMessage.PAYMENT_RESULT,
+                    new PaymentResultDTO(null, false, "Yêu cầu thanh toán không hợp lệ.")));
+            return;
+        }
+
+        //Ủy quyền xử lý và phản hồi kết quả.
+        PaymentResultDTO result =
+                auctionManager.processPayment(request.auctionId(), currentUser.getId());
+        send(new NetworkMessage(NetworkMessage.PAYMENT_RESULT, result));
+    }
+
+    private void sendCreateAuctionResult(
+            String responseType,
+            ProductResultDTO result) {
+        send(new NetworkMessage(responseType, result));
+    }
+
+    @Override
+    public void close() {
+        open = false;
+        try {
+            socket.close();
+        } catch (IOException exception) {
+            LOGGER.log(
+                    System.Logger.Level.DEBUG,
+                    "Không thể đóng socket client.",
+                    exception);
+        }
+        closeStreams();
+    }
+
+    private void closeStreams() {
+        ObjectInputStream currentInput;
+        ObjectOutputStream currentOutput;
+        synchronized (writeLock) {
+            currentInput = input;
+            currentOutput = output;
+            input = null;
+            output = null;
+        }
+
+        try {
+            if (currentInput != null) {
+                currentInput.close();
+            }
+        } catch (IOException exception) {
+            LOGGER.log(
+                    System.Logger.Level.DEBUG,
+                    "Không thể đóng input stream.",
+                    exception);
+        }
+
+        try {
+            if (currentOutput != null) {
+                currentOutput.close();
+            }
+        } catch (IOException exception) {
+            LOGGER.log(
+                    System.Logger.Level.DEBUG,
+                    "Không thể đóng output stream.",
+                    exception);
+        }
+    }
+}

@@ -17,9 +17,12 @@
         <repository>
             <id>gluon-releases</id>
             <url>https://nexus.gluonhq.com/nexus/content/repositories/releases/</url>
+
         </repository>
     </repositories>
-
+    <properties>
+        <jacoco.skip>true</jacoco.skip>
+    </properties>
     <dependencies>
         <!-- Thư viện giao diện cơ bản -->
         <dependency>
@@ -42,6 +45,12 @@
             <groupId>com.gluonhq</groupId>
             <artifactId>charm-glisten</artifactId>
             <version>6.2.3</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.14.0</version>
+            <scope>test</scope>
         </dependency>
 
     </dependencies>

@@ -2,3 +2,6 @@
 target/
 *.class
 *.iml
+data/
+*.dat
+*.log

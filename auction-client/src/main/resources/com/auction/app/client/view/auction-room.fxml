@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.cell.PropertyValueFactory?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox stylesheets="@styles.css" spacing="14" prefWidth="880" prefHeight="580"
+      style="-fx-padding: 24;"
+      xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.auction.app.client.controller.AuctionRoomController">
+
+    <!-- Header phòng đấu giá -->
+    <HBox alignment="CENTER_LEFT" spacing="12">
+        <Button text="← Quay lại danh sách" onAction="#backToList" styleClass="btn-secondary" />
+        <Region HBox.hgrow="ALWAYS" />
+        <Label styleClass="gold-badge" text="⚡ PHÒNG ĐẤU GIÁ TRỰC TIẾP" />
+    </HBox>
+
+    <Separator opacity="0.15" />
+
+    <!-- Nội dung chia 2 cột: Trái là đấu giá, Phải là Lịch sử đặt giá -->
+    <HBox spacing="18" VBox.vgrow="ALWAYS">
+        <!-- Cột trái: Thông tin sản phẩm & Đặt giá -->
+        <VBox spacing="12" HBox.hgrow="ALWAYS">
+            <VBox spacing="8" styleClass="info-card">
+                <HBox alignment="CENTER_LEFT" spacing="10">
+                    <Label fx:id="productLabel" style="-fx-font-size: 20; -fx-font-weight: 900;" text="Tên sản phẩm" />
+                    <Label fx:id="productTypeLabel" styleClass="gold-badge" text="SẢN PHẨM" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label fx:id="statusLabel" styleClass="user-tag" text="Trạng thái" />
+                </HBox>
+                <HBox spacing="16">
+                    <Label fx:id="auctionIdLabel" styleClass="text-muted" text="Mã phiên: " />
+                    <Label fx:id="sellerLabel" styleClass="text-muted" text="Người bán: " />
+                    <Label fx:id="endLabel" styleClass="text-muted" text="Kết thúc: " />
+                </HBox>
+                <HBox spacing="16">
+                    <Label fx:id="startingPriceLabel" styleClass="text-muted" text="Giá khởi điểm: " />
+                    <Label fx:id="productDetailLabel" style="-fx-font-weight: bold; -fx-text-fill: #f59e0b;" text="" />
+                </HBox>
+            </VBox>
+
+            <!-- Mức giá hiện tại -->
+            <VBox spacing="4" styleClass="stat-card" alignment="CENTER_LEFT">
+                <Label styleClass="text-muted" style="-fx-font-size: 11px; -fx-font-weight: bold;" text="MỨC GIÁ CAO NHẤT HIỆN TẠI" />
+                <Label fx:id="priceLabel" style="-fx-font-size: 28; -fx-font-weight: 900; -fx-text-fill: #f59e0b;" text="0 đ" />
+            </VBox>
+
+            <!-- Khung đặt giá mới -->
+            <VBox spacing="6">
+                <Label styleClass="field-label" text="NHẬP MỨC GIÁ ĐẶT MỚI (VNĐ):" />
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <TextField fx:id="amountField" promptText="Nhập số tiền muốn trả..." HBox.hgrow="ALWAYS" />
+                    <Button fx:id="bidButton" text="ĐẶT GIÁ NGAY" onAction="#placeBid" styleClass="btn-gold" prefWidth="150" />
+                </HBox>
+            </VBox>
+
+            <Label fx:id="messageLabel" styleClass="text-muted" wrapText="true" />
+        </VBox>
+
+        <!-- Cột phải: Bảng lịch sử đặt giá realtime -->
+        <VBox spacing="8" prefWidth="330" HBox.hgrow="NEVER">
+            <HBox alignment="CENTER_LEFT">
+                <Label style="-fx-font-weight: 800; -fx-font-size: 13px;" text="📜 LỊCH SỬ ĐẶT GIÁ" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Label styleClass="text-muted" style="-fx-font-size: 11px;" text="Thời gian thực" />
+            </HBox>
+
+            <TableView fx:id="bidHistoryTable" VBox.vgrow="ALWAYS" styleClass="table-view">
+                <columns>
+                    <TableColumn fx:id="timeColumn" prefWidth="85" text="Thời gian">
+                        <cellValueFactory><PropertyValueFactory property="time" /></cellValueFactory>
+                    </TableColumn>
+                    <TableColumn fx:id="bidderColumn" prefWidth="115" text="Người đặt">
+                        <cellValueFactory><PropertyValueFactory property="bidderId" /></cellValueFactory>
+                    </TableColumn>
+                    <TableColumn fx:id="amountColumn" prefWidth="110" text="Mức giá">
+                        <cellValueFactory><PropertyValueFactory property="amount" /></cellValueFactory>
+                    </TableColumn>
+                </columns>
+                <columnResizePolicy>
+                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                </columnResizePolicy>
+            </TableView>
+        </VBox>
+    </HBox>
+</VBox>
