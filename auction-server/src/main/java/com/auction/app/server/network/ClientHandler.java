@@ -16,6 +16,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.UncheckedIOException;
 import java.net.Socket;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +37,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private final MessageDispatcher dispatcher;
     private final AuctionManager auctionManager;
     private final ProductCatalogHandler productCatalogHandler;
+    private final Consumer<Auction> auctionCreator;
     private final Consumer<ClientHandler> onClose;
     private final Consumer<ClientHandler> onReady;
     private final Object writeLock = new Object();
@@ -53,12 +55,14 @@ final class ClientHandler implements Runnable, AutoCloseable {
             ProductCatalogHandler productCatalogHandler,
             Consumer<ClientHandler> onClose,
             Consumer<ClientHandler> onReady,
-            AccountService accountService) {
+            AccountService accountService,
+            Consumer<Auction> auctionCreator) {
         this.socket = Objects.requireNonNull(socket, "socket");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
+        this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
         this.onClose = Objects.requireNonNull(onClose, "onClose");
         this.onReady = Objects.requireNonNull(onReady, "onReady");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
@@ -244,7 +248,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
 
             Auction auction = new Auction(auctionId, product, seller, endsAt);
             auction.start();
-            auctionManager.createAuction(auction);
+            auctionCreator.accept(auction);
 
             sendCreateAuctionResult(
                     responseType,
@@ -252,6 +256,10 @@ final class ClientHandler implements Runnable, AutoCloseable {
                             auctionId,
                             true,
                             "Đã mở phiên đấu giá " + auctionId + " thành công."));
+        } catch (UncheckedIOException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu phiên mới.", exception);
+            sendCreateAuctionResult(responseType, new ProductResultDTO(
+                    null, false, "Không thể lưu phiên đấu giá. Vui lòng thử lại."));
         } catch (RuntimeException exception) {
             sendCreateAuctionResult(
                     responseType,

@@ -13,6 +13,7 @@ import com.auction.app.common.model.product.Vehicle;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
 
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,9 +26,12 @@ import java.util.function.Predicate;
  * Điều phối xử lý các thông điệp danh mục sản phẩm
  */
 public class ProductCatalogHandler {
+    private static final System.Logger LOGGER = System.getLogger(ProductCatalogHandler.class.getName());
+
     private final Map<String, Product> productStore;
     private final Runnable onDataChanged;
     private final Predicate<String> inAuctionChecker;
+    private final Object snapshotLock;
 
     // Constructor mặc định dùng cho Unit Test và chạy độc lập khi chưa tích hợp lưu file:
     // - ConcurrentHashMap: tạo kho lưu tạm trên RAM, an toàn đa luồng khi nhiều Client kết nối.
@@ -38,18 +42,26 @@ public class ProductCatalogHandler {
     }
 
     public ProductCatalogHandler(Map<String, Product> productStore, Runnable onDataChanged) {
-        this.productStore = Objects.requireNonNull(productStore, "productStore");
-        this.onDataChanged = Objects.requireNonNull(onDataChanged, "onDataChanged");
-        this.inAuctionChecker = id -> false;
+        this(productStore, onDataChanged, id -> false);
     }
 
     public ProductCatalogHandler(
             Map<String, Product> productStore,
             Runnable onDataChanged,
             Predicate<String> inAuctionChecker) {
+        this(productStore, onDataChanged, inAuctionChecker, new Object());
+    }
+
+    /** Dùng chung khóa lưu với server để map sản phẩm và danh sách của Seller được cập nhật cùng nhau. */
+    public ProductCatalogHandler(
+            Map<String, Product> productStore,
+            Runnable onDataChanged,
+            Predicate<String> inAuctionChecker,
+            Object snapshotLock) {
         this.productStore = Objects.requireNonNull(productStore, "productStore");
         this.onDataChanged = Objects.requireNonNull(onDataChanged, "onDataChanged");
         this.inAuctionChecker = Objects.requireNonNull(inAuctionChecker, "inAuctionChecker");
+        this.snapshotLock = Objects.requireNonNull(snapshotLock, "snapshotLock");
     }
 
     public NetworkMessage handle(NetworkMessage message, User currentUser) {
@@ -63,22 +75,26 @@ public class ProductCatalogHandler {
             return new NetworkMessage(NetworkMessage.ERROR, "Bạn không có quyền quản lý sản phẩm.");
         }
 
-        return switch (message.getType()) {
-            case NetworkMessage.PRODUCT_LIST -> handleList(seller);
-            case NetworkMessage.PRODUCT_CREATE -> handleCreate(message, seller);
-            case NetworkMessage.PRODUCT_UPDATE -> handleUpdate(message, seller);
-            case NetworkMessage.PRODUCT_DELETE -> handleDelete(message, seller);
-            default -> new NetworkMessage(
-                    NetworkMessage.ERROR, "Loại thông điệp sản phẩm không hỗ trợ: " + message.getType()
-            );
-        };
+        synchronized (snapshotLock) {
+            return switch (message.getType()) {
+                case NetworkMessage.PRODUCT_LIST -> handleList(seller);
+                case NetworkMessage.PRODUCT_CREATE -> handleCreate(message, seller);
+                case NetworkMessage.PRODUCT_UPDATE -> handleUpdate(message, seller);
+                case NetworkMessage.PRODUCT_DELETE -> handleDelete(message, seller);
+                default -> new NetworkMessage(
+                        NetworkMessage.ERROR, "Loại thông điệp sản phẩm không hỗ trợ: " + message.getType()
+                );
+            };
+        }
     }
 
     public NetworkMessage handleList(Seller seller) {
         ArrayList<ProductDetailDTO> list = new ArrayList<>();
-        for (Product product : productStore.values()) {
-            if (seller.getId().equals(product.getSellerId())) {
-                list.add(toDetailDTO(product));
+        synchronized (snapshotLock) {
+            for (Product product : productStore.values()) {
+                if (seller.getId().equals(product.getSellerId())) {
+                    list.add(toDetailDTO(product));
+                }
             }
         }
         return new NetworkMessage(NetworkMessage.PRODUCT_LIST_RESULT, list);
@@ -124,11 +140,7 @@ public class ProductCatalogHandler {
                     input.startingPrice(),
                     attributes
             );
-            productStore.put(product.getId(), product);
-            seller.addProduct(product);
-            onDataChanged.run();
-            return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
-                    new ProductResultDTO(product.getId(), true, "Thêm sản phẩm thành công"));
+            return persistProductChange(seller, productId, product, "Thêm sản phẩm thành công");
         } catch (IllegalArgumentException e) {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO("", false, e.getMessage()));
@@ -187,12 +199,7 @@ public class ProductCatalogHandler {
                     input.startingPrice(),
                     buildAttributes(input)
             );
-            productStore.put(productId, updated);
-            seller.removeProduct(productId);
-            seller.addProduct(updated);
-            onDataChanged.run();
-            return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
-                    new ProductResultDTO(productId, true, "Cập nhật sản phẩm thành công."));
+            return persistProductChange(seller, productId, updated, "Cập nhật sản phẩm thành công.");
         } catch (IllegalArgumentException e) {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO(productId, false, e.getMessage()));
@@ -217,21 +224,46 @@ public class ProductCatalogHandler {
             return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
                     new ProductResultDTO(productId, false, "Không thể xóa sản phẩm đang trong phiên đấu giá."));
         }
-        productStore.remove(productId);
+        return persistProductChange(seller, productId, null, "Xóa sản phẩm thành công.");
+    }
+
+    private NetworkMessage persistProductChange(Seller seller, String productId, Product product, String message) {
+        Product previous = productStore.get(productId);
+        replaceProduct(seller, productId, product);
+        try {
+            onDataChanged.run();
+        } catch (RuntimeException exception) {
+            replaceProduct(seller, productId, previous);
+            if (!(exception instanceof UncheckedIOException)) {
+                throw exception;
+            }
+            LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu thay đổi sản phẩm.", exception);
+            return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
+                    new ProductResultDTO(productId, false, "Không thể lưu thay đổi sản phẩm. Vui lòng thử lại."));
+        }
+        return new NetworkMessage(NetworkMessage.PRODUCT_RESULT, new ProductResultDTO(productId, true, message));
+    }
+
+    private void replaceProduct(Seller seller, String productId, Product product) {
         seller.removeProduct(productId);
-        onDataChanged.run();
-        return new NetworkMessage(NetworkMessage.PRODUCT_RESULT,
-                new ProductResultDTO(productId, true, "Xóa sản phẩm thành công."));
+        if (product == null) {
+            productStore.remove(productId);
+        } else {
+            seller.addProduct(product);
+            productStore.put(productId, product);
+        }
     }
 
     public Product findOwnedProduct(String productId, Seller seller) {
         if (productId == null || productId.isBlank() || seller == null) {
             return null;
         }
-        Product product = productStore.get(productId);
-        if (product == null || !seller.getId().equals(product.getSellerId())) {
-            return null;
+        synchronized (snapshotLock) {
+            Product product = productStore.get(productId);
+            if (product == null || !seller.getId().equals(product.getSellerId())) {
+                return null;
+            }
+            return product;
         }
-        return product;
     }
 }

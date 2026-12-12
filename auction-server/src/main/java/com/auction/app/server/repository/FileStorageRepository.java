@@ -43,6 +43,9 @@ public class FileStorageRepository implements StorageRepository {
         // Xin khóa ghi để đảm bảo chỉ một thao tác ghi snapshot xuống đĩa tại một thời điểm
         rwLock.writeLock().lock();
         try {
+            if (Files.isDirectory(target)) {
+                throw new IOException("Snapshot path is a directory: " + target);
+            }
             // Tạo sẵn thư mục cha (ví dụ: data/) nếu chưa tồn tại trên đĩa
             if (parent != null) {
                 Files.createDirectories(parent);

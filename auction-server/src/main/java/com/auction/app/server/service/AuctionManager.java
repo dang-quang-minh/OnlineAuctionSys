@@ -28,7 +28,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Điều phối phiên đấu giá; luật đặt giá và khóa thuộc về {@link Auction}.
@@ -96,22 +98,34 @@ public final class AuctionManager implements Subject, AutoCloseable {
      * Đăng ký phiên và lịch đóng; không ghi đè phiên có cùng ID.
      */
     public Auction createAuction(Auction auction) {
+        return createAuction(auction, pending -> {
+        });
+    }
+
+    /**
+     * Đăng ký phiên sau khi bước chuẩn bị đã thành công. Bước này có thể ghi phiên mới xuống file
+     * trong khi các client khác chưa nhìn thấy phiên.
+     */
+    public Auction createAuction(Auction auction, Consumer<Auction> beforePublish) {
         Objects.requireNonNull(auction, "auction");
+        Objects.requireNonNull(beforePublish, "beforePublish");
         String auctionId = requireAuctionId(auction.getAuctionId());
         Instant endsAt = Objects.requireNonNull(auction.getEndsAt(), "auction.endsAt");
 
         synchronized (lifecycleLock) {
             ensureOpen();
-            if (auctions.putIfAbsent(auctionId, auction) != null) {
+            if (auctions.containsKey(auctionId)) {
                 throw new IllegalArgumentException("Phiên đấu giá đã tồn tại: " + auctionId);
             }
+            ScheduledFuture<?> deadline = scheduler.schedule(
+                    () -> finishAuction(auction), delayUntil(endsAt), TimeUnit.NANOSECONDS);
             try {
-                scheduler.schedule(() -> finishAuction(auction), delayUntil(endsAt), TimeUnit.NANOSECONDS);
+                beforePublish.accept(auction);
             } catch (RuntimeException exception) {
-                // Không để lại một phiên không có lịch đóng nếu scheduler từ chối.
-                auctions.remove(auctionId, auction);
+                deadline.cancel(false);
                 throw exception;
             }
+            auctions.put(auctionId, auction);
         }
         return auction;
     }
@@ -313,8 +327,10 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     private void finishAuction(Auction auction) {
-        if (closed) {
-            return;
+        synchronized (lifecycleLock) {
+            if (closed || auctions.get(auction.getAuctionId()) != auction) {
+                return;
+            }
         }
         AuctionStatus status = auction.getStatus();
         if (status == AuctionStatus.OPEN) {
