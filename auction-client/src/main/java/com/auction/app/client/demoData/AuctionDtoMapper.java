@@ -28,7 +28,7 @@ public final class AuctionDtoMapper {
                 "—",
                 "—",
                 formatPrice(auction.currentPrice()),
-                0,
+                auction.bidCount(),
                 auction.endsAt(),
                 formatStatus(auction.status().name()),
                 "Dữ liệu từ máy chủ.",

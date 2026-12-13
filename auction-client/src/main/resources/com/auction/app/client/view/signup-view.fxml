@@ -15,7 +15,7 @@
 
 <Scene stylesheets="@styles.css" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
        fx:controller="com.auction.app.client.controller.SignupController">
-    <HBox prefHeight="650.0" prefWidth="1000.0">
+    <HBox prefHeight="650.0" prefWidth="1000.0" styleClass="signup-view">
         <!-- 2/3 BÊN TRÁI: THÔNG TIN HỆ THỐNG VÀ QUYỀN LỢI TÀI KHOẢN -->
         <VBox prefWidth="620.0" styleClass="info-panel-2-3" spacing="22" HBox.hgrow="ALWAYS">
             <HBox alignment="CENTER_LEFT">

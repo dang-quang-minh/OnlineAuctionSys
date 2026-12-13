@@ -15,20 +15,19 @@
 
 <Scene stylesheets="@styles.css" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
        fx:controller="com.auction.app.client.controller.LoginController">
-    <HBox prefHeight="620.0" prefWidth="980.0">
+    <HBox prefHeight="620.0" prefWidth="980.0" styleClass="login-view">
         <!-- 2/3 BÊN TRÁI: THÔNG TIN HỆ THỐNG VÀ HƯỚNG DẪN CẦN THIẾT -->
         <VBox prefWidth="620.0" styleClass="info-panel-2-3" spacing="22" HBox.hgrow="ALWAYS">
             <HBox alignment="CENTER_LEFT">
-                <Label styleClass="gold-badge" text="★ ĐẤU GIÁ NHANH GỌN" />
+                <Label styleClass="app-title" text="ĐẤU GIÁ NHANH GỌN" />
                 <Region HBox.hgrow="ALWAYS" />
                 <Button mnemonicParsing="false" onAction="#handleToggleTheme"
-                        styleClass="btn-theme-toggle" text="🌓 Chuyển Giao Diện" />
+                        styleClass="btn-theme-toggle" text="🌓 Giao Diện" />
             </HBox>
 
             <VBox spacing="6">
-                <Label styleClass="app-title" text="ĐẤU GIÁ NHANH GỌN" />
                 <Label styleClass="text-muted"
-                       text="Nền tảng giao dịch tài sản &amp; đấu giá trực tiếp theo thời gian thực." />
+                       text="Khám phá những sản phẩm giá trị và cạnh tranh để sở hữu." />
             </VBox>
 
             <Separator opacity="0.15" />
@@ -36,26 +35,40 @@
             <!-- Các khối thông tin cần thiết cho người dùng -->
             <VBox spacing="14" VBox.vgrow="ALWAYS">
                 <VBox spacing="6" styleClass="info-card">
-                    <Label style="-fx-font-weight: 800; -fx-font-size: 14px;" text="📌 3 Bước Tham Gia Dễ Dàng" />
+                    <HBox alignment="CENTER_LEFT" spacing="9">
+                        <Label styleClass="login-step-icon" text="🔨" />
+                        <Label styleClass="login-card-heading" text="3 Bước Tham Gia Đơn Giản" />
+                    </HBox>
                     <Label styleClass="text-muted"
-                           text="1. Đăng ký &amp; chọn vai trò (Bidder tham gia đặt giá hoặc Seller đưa hàng lên sàn)." />
+                           text="1. Tạo tài khoản và chọn vai trò Người mua hoặc Người bán." />
                     <Label styleClass="text-muted"
-                           text="2. Theo dõi các phiên đấu giá trực tiếp – giá cập nhật realtime từng giây." />
+                           text="2. Theo dõi phiên đấu giá và đặt giá trực tiếp theo thời gian thực." />
                     <Label styleClass="text-muted"
-                           text="3. Đặt mức giá cạnh tranh và nhận thông báo chốt người thắng tức thì khi hết giờ." />
+                           text="3. Đặt giá cạnh tranh và nhận thông báo ngay khi phiên đấu giá kết thúc." />
                 </VBox>
 
                 <VBox spacing="6" styleClass="info-card">
-                    <Label style="-fx-font-weight: 800; -fx-font-size: 14px;" text="🛡 Minh Bạch &amp; Bảo Vệ Đấu Giá" />
+                    <HBox alignment="CENTER_LEFT" spacing="9">
+                        <Label styleClass="login-safety-icon" text="🛡" />
+                        <Label styleClass="login-card-heading" text="Minh Bạch &amp; An Toàn" />
+                    </HBox>
                     <Label styleClass="text-muted"
-                           text="• Cơ chế chống xung đột lệnh đặt giá đồng thời (concurrency safe) tuyệt đối công bằng." />
+                           text="• Mỗi lượt đặt giá được ghi nhận công khai và kịp thời." />
                     <Label styleClass="text-muted"
-                           text="• Kiểm tra quyền sở hữu sản phẩm – đảm bảo người bán chính danh và hàng hóa minh bạch." />
+                           text="• Thông tin sản phẩm rõ ràng, phiên giao dịch minh bạch và được bảo vệ." />
+                </VBox>
+
+                <VBox spacing="6" styleClass="login-auctions-panel">
+                    <HBox alignment="CENTER_LEFT" spacing="9">
+                        <Label styleClass="login-live-icon" text="🔥" />
+                        <Label styleClass="login-card-heading" text="Phiên Đấu Giá Đang Diễn Ra" />
+                    </HBox>
+                    <VBox fx:id="liveAuctionsList" spacing="7" />
                 </VBox>
             </VBox>
 
             <Label styleClass="text-muted" style="-fx-font-size: 11px;"
-                   text="Hệ thống hoạt động 24/7 – Kết nối ổn định và lưu trữ dữ liệu an toàn." />
+                   text="Đấu giá công khai – Giao dịch an toàn – Trải nghiệm liền mạch." />
         </VBox>
 
         <!-- 1/3 BÊN PHẢI: FORM ĐĂNG NHẬP -->
@@ -96,14 +109,6 @@
                 <Hyperlink onAction="#openSignup" styleClass="hyperlink" text="Đăng ký ngay" />
             </HBox>
 
-            <!-- Hộp nhắc tài khoản mẫu -->
-            <VBox spacing="3" style="-fx-background-color: rgba(125,125,125,0.08); -fx-padding: 8 12; -fx-background-radius: 8;">
-                <Label style="-fx-font-weight: 700; -fx-font-size: 11px;" text="🛡 Tài khoản Quản trị viên:" />
-                <Label styleClass="text-muted" style="-fx-font-size: 11px;"
-                       text="• Admin: admin / admin123" />
-                <Label styleClass="text-muted" style="-fx-font-size: 11px;"
-                       text="(Người mua và Người bán vui lòng bấm Đăng ký tài khoản mới)" />
-            </VBox>
         </VBox>
     </HBox>
 </Scene>

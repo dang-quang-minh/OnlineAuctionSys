@@ -278,7 +278,8 @@ public final class ServerNetwork implements AutoCloseable {
                 auction.getCurrentPrice(),
                 auction.getStatus(),
                 auction.getEndsAt(),
-                auction.getWinnerBidderId());
+                auction.getWinnerBidderId(),
+                auction.getBidHistory().size());
         Product product = auction.getProduct();
         String artist = product instanceof Art art ? art.getArtist() : null;
         String origin = product instanceof Artifact artifact ? artifact.getOrigin() : null;
@@ -404,7 +405,8 @@ public final class ServerNetwork implements AutoCloseable {
                     auction.getCurrentPrice(),
                     auction.getStatus(),
                     auction.getEndsAt(),
-                    auction.getWinnerBidderId()));
+                    auction.getWinnerBidderId(),
+                    auction.getBidHistory().size()));
         }
 
         return result;

@@ -38,4 +38,13 @@ final class AuctionRoomBids {
                 .sorted(Comparator.comparingDouble(BidDTO::amount).reversed())
                 .toList();
     }
+
+    List<BidDTO> inChronologicalOrder() {
+        return bids.values().stream()
+                .sorted(Comparator.comparing(
+                                BidDTO::bidTime,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(BidDTO::bidId))
+                .toList();
+    }
 }

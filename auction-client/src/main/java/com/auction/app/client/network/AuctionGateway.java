@@ -138,6 +138,11 @@ public final class AuctionGateway {
         return () -> session.setAuctionEndConsumer(null);
     }
 
+    public Runnable onAuctionListRefresh(Runnable listener) {
+        session.setAuctionRefreshConsumer(listener);
+        return () -> session.setAuctionRefreshConsumer(null);
+    }
+
     public void setNewBidListener(Consumer<BidDTO> listener) {
         session.setBidConsumer(listener);
     }

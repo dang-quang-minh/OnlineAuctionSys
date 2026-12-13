@@ -35,4 +35,16 @@ class AuctionRoomBidsTest {
         assertFalse(room.add(bid));
         assertEquals(List.of(bid), room.inDescendingPriceOrder());
     }
+
+    @Test
+    void chronologicalOrderSupportsChartEvenWhenBidsArriveOutOfOrder() {
+        AuctionRoomBids room = new AuctionRoomBids(100);
+        BidDTO later = new BidDTO("bid-2", "auction", "bidder-2", 150, Instant.EPOCH.plusSeconds(20));
+        BidDTO earlier = new BidDTO("bid-1", "auction", "bidder-1", 120, Instant.EPOCH.plusSeconds(10));
+
+        room.add(later);
+        room.add(earlier);
+
+        assertEquals(List.of(earlier, later), room.inChronologicalOrder());
+    }
 }

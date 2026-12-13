@@ -20,7 +20,6 @@ import com.auction.app.common.dto.RegisterResultDTO;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +38,7 @@ public final class ClientSession {
     private volatile Consumer<LoginResultDTO> loginConsumer;
     private volatile Consumer<RegisterResultDTO> registerConsumer;
     private volatile Consumer<List<AuctionDTO>> auctionConsumer;
+    private volatile Runnable auctionRefreshConsumer;
     private volatile Consumer<AuctionDetailDTO> auctionDetailConsumer;
     private volatile Consumer<BidDTO> bidConsumer;
     private volatile Consumer<BidDTO> bidResultConsumer;
@@ -161,6 +161,10 @@ public final class ClientSession {
         auctionEndConsumer = consumer;
     }
 
+    public void setAuctionRefreshConsumer(Runnable consumer) {
+        auctionRefreshConsumer = consumer;
+    }
+
     public void disconnect() {
         network.disconnect();
         failAllPending("Kết nối tới máy chủ đã bị đóng.");
@@ -203,7 +207,12 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.AUCTION_LIST -> {
-                if (message.getPayload() instanceof ArrayList<?> values) {
+                if ("REFRESH".equals(message.getPayload())) {
+                    Runnable refreshConsumer = auctionRefreshConsumer;
+                    if (refreshConsumer != null) {
+                        refreshConsumer.run();
+                    }
+                } else if (message.getPayload() instanceof List<?> values) {
                     completePending(NetworkMessage.AUCTION_LIST);
                     List<AuctionDTO> auctions = values.stream()
                             .filter(AuctionDTO.class::isInstance)
@@ -465,6 +474,7 @@ public final class ClientSession {
         loginConsumer = null;
         registerConsumer = null;
         auctionConsumer = null;
+        auctionRefreshConsumer = null;
         auctionDetailConsumer = null;
         bidConsumer = null;
         bidResultConsumer = null;
