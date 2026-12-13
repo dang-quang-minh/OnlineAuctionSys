@@ -4,11 +4,12 @@ import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
 import com.auction.app.common.dto.ProductResultDTO;
-import com.auction.app.common.model.Auction;
+import com.auction.app.common.dto.AuctionDTO;
 import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.service.AccountService;
+import com.auction.app.server.service.AuctionHandler;
 import com.auction.app.server.service.AuctionManager;
 import com.auction.app.common.dto.PaymentRequestDTO;
 import com.auction.app.common.dto.PaymentResultDTO;
@@ -17,11 +18,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Locale;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -35,6 +32,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private final Socket socket;
     private final MessageDispatcher dispatcher;
     private final AuctionManager auctionManager;
+    private final AuctionHandler auctionHandler;
     private final ProductCatalogHandler productCatalogHandler;
     private final Consumer<ClientHandler> onClose;
     private final Consumer<ClientHandler> onReady;
@@ -57,6 +55,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         this.socket = Objects.requireNonNull(socket, "socket");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
+        this.auctionHandler = new AuctionHandler(auctionManager);
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.onClose = Objects.requireNonNull(onClose, "onClose");
@@ -235,16 +234,9 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
 
         try {
-            String auctionId = "AUC-" + UUID.randomUUID()
-                    .toString()
-                    .substring(0, 8)
-                    .toUpperCase(Locale.ROOT);
-            Instant endsAt = Instant.now()
-                    .plus(Duration.ofMinutes(durationMinutes));
-
-            Auction auction = new Auction(auctionId, product, seller, endsAt);
-            auction.start();
-            auctionManager.createAuction(auction);
+            AuctionDTO auction = auctionHandler.createAuction(
+                    new CreateAuctionRequestDTO(productId, durationMinutes), seller, product);
+            String auctionId = auction.auctionId();
 
             sendCreateAuctionResult(
                     responseType,
@@ -265,6 +257,10 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private void handlePlaceBid(NetworkMessage message) {
         if (currentUser == null) {
             sendError("Bạn cần đăng nhập để đặt giá.");
+            return;
+        }
+        if (!currentUser.isActive()) {
+            sendError("Tài khoản của bạn đã bị khóa bởi quản trị viên.");
             return;
         }
         if (!(currentUser instanceof com.auction.app.common.model.user.Bidder)) {
