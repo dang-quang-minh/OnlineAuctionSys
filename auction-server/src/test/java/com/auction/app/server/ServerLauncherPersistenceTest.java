@@ -7,6 +7,7 @@ import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductInputDTO;
 import com.auction.app.common.dto.ProductResultDTO;
@@ -19,11 +20,15 @@ import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.server.repository.AuctionDataSnapshot;
 import com.auction.app.server.repository.FileStorageRepository;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.ObjectInputStream;
+import java.io.InputStreamReader;
 import java.io.ObjectOutputStream;
+import java.io.OutputStreamWriter;
 import java.io.Serial;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -551,25 +556,26 @@ class ServerLauncherPersistenceTest {
      */
     private static final class TestSocketClient implements AutoCloseable {
         private final Socket socket;
-        private final ObjectOutputStream out;
-        private final ObjectInputStream in;
+        private final BufferedWriter out;
+        private final BufferedReader in;
         private final BlockingQueue<NetworkMessage> inbox = new LinkedBlockingQueue<>();
         private volatile boolean running = true;
 
         private TestSocketClient(int port) throws Exception {
             socket = new Socket("localhost", port);
-            // Tạo và flush ObjectOutputStream trước ObjectInputStream để tránh deadlock bắt tay stream
-            out = new ObjectOutputStream(socket.getOutputStream());
-            out.flush();
-            in = new ObjectInputStream(socket.getInputStream());
+            out = new BufferedWriter(
+                    new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+            in = new BufferedReader(
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
             Thread reader = new Thread(() -> {
                 try {
                     while (running) {
-                        Object obj = in.readObject();
-                        if (obj instanceof NetworkMessage message) {
-                            inbox.offer(message);
+                        NetworkMessage message = NetworkMessageJsonCodec.readMessage(in);
+                        if (message == null) {
+                            break;
                         }
+                        inbox.offer(message);
                     }
                 } catch (Exception ignored) {
                     // Đóng socket kết thúc vòng lặp đọc
@@ -580,9 +586,7 @@ class ServerLauncherPersistenceTest {
         }
 
         private void send(NetworkMessage message) throws Exception {
-            out.writeObject(message);
-            out.flush();
-            out.reset();
+            NetworkMessageJsonCodec.writeMessage(out, message);
         }
 
         // Lấy thông điệp đầu tiên khớp với loại mong đợi trong khoảng timeout; giữ lại các thông điệp khác loại

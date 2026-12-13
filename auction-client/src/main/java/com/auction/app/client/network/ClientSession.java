@@ -17,10 +17,10 @@ import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.ProductUpdateDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.dto.UserSummaryDTO;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,9 +43,11 @@ public final class ClientSession {
     private volatile Consumer<BidDTO> bidConsumer;
     private volatile Consumer<BidDTO> bidResultConsumer;
     private volatile Consumer<AuctionEndDTO> auctionEndConsumer;
+    private volatile Runnable auctionRefreshConsumer;
     private volatile Consumer<List<ProductDetailDTO>> productListConsumer;
     private volatile Consumer<ProductResultDTO> productResultConsumer;
     private volatile Consumer<ProductResultDTO> createAuctionConsumer;
+    private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<RegisterResultDTO> adminActionConsumer;
     private volatile Consumer<PaymentResultDTO> onPaymentSuccess;
     private volatile Consumer<String> onPaymentError;
@@ -161,6 +163,10 @@ public final class ClientSession {
         auctionEndConsumer = consumer;
     }
 
+    public void setAuctionRefreshConsumer(Runnable consumer) {
+        auctionRefreshConsumer = consumer;
+    }
+
     public void disconnect() {
         network.disconnect();
         failAllPending("Kết nối tới máy chủ đã bị đóng.");
@@ -203,7 +209,12 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.AUCTION_LIST -> {
-                if (message.getPayload() instanceof ArrayList<?> values) {
+                if (message.getPayload() instanceof String signal && "REFRESH".equals(signal)) {
+                    Runnable consumer = auctionRefreshConsumer;
+                    if (consumer != null) {
+                        consumer.run();
+                    }
+                } else if (message.getPayload() instanceof List<?> values) {
                     completePending(NetworkMessage.AUCTION_LIST);
                     List<AuctionDTO> auctions = values.stream()
                             .filter(AuctionDTO.class::isInstance)
@@ -291,6 +302,22 @@ public final class ClientSession {
                     }
                 } else {
                     failPending(NetworkMessage.CREATE_AUCTION_RESULT, "Phản hồi tạo phiên đấu giá không hợp lệ.");
+                }
+            }
+            case NetworkMessage.USER_LIST_RESULT -> {
+                if (message.getPayload() instanceof List<?> values) {
+                    completePending(NetworkMessage.USER_LIST_RESULT);
+                    List<UserSummaryDTO> users = values.stream()
+                            .filter(UserSummaryDTO.class::isInstance)
+                            .map(UserSummaryDTO.class::cast)
+                            .toList();
+                    Consumer<List<UserSummaryDTO>> consumer = userListConsumer;
+                    userListConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(users);
+                    }
+                } else {
+                    failPending(NetworkMessage.USER_LIST_RESULT, "Phản hồi danh sách tài khoản không hợp lệ.");
                 }
             }
             case NetworkMessage.USER_LOCK_RESULT, NetworkMessage.USER_UNLOCK_RESULT -> {
@@ -451,6 +478,9 @@ public final class ClientSession {
         if (responseTypes.contains(NetworkMessage.CREATE_AUCTION_RESULT)) {
             createAuctionConsumer = null;
         }
+        if (responseTypes.contains(NetworkMessage.USER_LIST_RESULT)) {
+            userListConsumer = null;
+        }
         if (responseTypes.contains(NetworkMessage.USER_LOCK_RESULT)
                 || responseTypes.contains(NetworkMessage.USER_UNLOCK_RESULT)) {
             adminActionConsumer = null;
@@ -469,9 +499,11 @@ public final class ClientSession {
         bidConsumer = null;
         bidResultConsumer = null;
         auctionEndConsumer = null;
+        auctionRefreshConsumer = null;
         productListConsumer = null;
         productResultConsumer = null;
         createAuctionConsumer = null;
+        userListConsumer = null;
         adminActionConsumer = null;
         onPaymentSuccess = null;
         onPaymentError = null;
@@ -560,6 +592,24 @@ public final class ClientSession {
                         new PaymentRequestDTO(auctionId)),
                 NetworkMessage.PAYMENT_RESULT,
                 onError);
+    }
+
+    public void requestUsers(
+            Consumer<List<UserSummaryDTO>> resultConsumer,
+            Consumer<String> errorConsumer) throws IOException {
+        requestUsers("REQUEST", resultConsumer, errorConsumer);
+    }
+
+    public void requestUsers(
+            String query,
+            Consumer<List<UserSummaryDTO>> resultConsumer,
+            Consumer<String> errorConsumer) throws IOException {
+        this.userListConsumer = resultConsumer;
+        String payload = query == null || query.isBlank() ? "REQUEST" : query.trim();
+        sendRequest(
+                new NetworkMessage(NetworkMessage.USER_LIST, payload),
+                NetworkMessage.USER_LIST_RESULT,
+                errorConsumer);
     }
 
     public void lockUser(

@@ -1,15 +1,20 @@
 package com.auction.app.server.network;
 
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.server.service.AuctionManager;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class ServerNetworkSocketTest {
 
@@ -21,8 +26,7 @@ class ServerNetworkSocketTest {
         try (ServerNetwork server = new ServerNetwork(0)) {
             server.registerHandler(
                     "PING",
-                    request -> new NetworkMessage("PONG", request.getPayload())
-            );
+                    request -> new NetworkMessage("PONG", request.getPayload()));
             server.start();
 
             try (TestClient first = connect(server);
@@ -42,8 +46,7 @@ class ServerNetworkSocketTest {
         try (ServerNetwork server = new ServerNetwork(0)) {
             server.registerHandler(
                     "PING",
-                    request -> new NetworkMessage("PONG", request.getPayload())
-            );
+                    request -> new NetworkMessage("PONG", request.getPayload()));
             server.start();
 
             try (TestClient disconnected = connect(server);
@@ -58,18 +61,38 @@ class ServerNetworkSocketTest {
     }
 
     @Test
+    void malformedJsonLineReturnsErrorWithoutAffectingOtherClients() throws Exception {
+        try (ServerNetwork server = new ServerNetwork(0)) {
+            server.registerHandler(
+                    "PING",
+                    request -> new NetworkMessage("PONG", request.getPayload()));
+            server.start();
+
+            try (TestClient badClient = connect(server);
+                 TestClient healthyClient = connect(server)) {
+
+                badClient.sendRawLine("{not-valid-json");
+                NetworkMessage errorReply = badClient.receive();
+                assertNotNull(errorReply);
+                assertEquals(NetworkMessage.ERROR, errorReply.getType());
+
+                healthyClient.send(new NetworkMessage("PING", "healthy"));
+                assertMessage(healthyClient.receive(), "PONG", "healthy");
+            }
+        }
+    }
+
+    @Test
     void broadcastsEventsToEveryConnectedClient() throws Exception {
         try (ServerNetwork server = new ServerNetwork(0)) {
             server.registerHandler(
                     "PING",
-                    request -> new NetworkMessage("PONG", request.getPayload())
-            );
+                    request -> new NetworkMessage("PONG", request.getPayload()));
             server.start();
 
             try (TestClient first = connect(server);
                  TestClient second = connect(server)) {
 
-                // Gửi request để mỗi client đã kết nối và nhận được phản hồi.
                 first.send(new NetworkMessage("PING", "ready-first"));
                 assertMessage(first.receive(), "PONG", "ready-first");
 
@@ -81,7 +104,6 @@ class ServerNetworkSocketTest {
 
                 AuctionManager.getInstance().notifyObservers(event);
 
-                // Cả hai client đều phải nhận cùng một event broadcast.
                 assertMessage(first.receive(), NetworkMessage.NEW_BID, "test-event");
                 assertMessage(second.receive(), NetworkMessage.NEW_BID, "test-event");
             }
@@ -93,6 +115,7 @@ class ServerNetworkSocketTest {
             String expectedType,
             String expectedPayload) {
 
+        assertNotNull(actual, "Không nhận được phản hồi từ server.");
         assertEquals(expectedType, actual.getType(), "Message type không đúng.");
         assertEquals(expectedPayload, actual.getPayload(), "Message payload không đúng.");
     }
@@ -104,38 +127,33 @@ class ServerNetworkSocketTest {
     private static final class TestClient implements AutoCloseable {
 
         private final Socket socket;
-        private final ObjectOutputStream output;
-        private final ObjectInputStream input;
+        private final BufferedWriter output;
+        private final BufferedReader input;
 
         private TestClient(int port) throws IOException {
             socket = new Socket("localhost", port);
             socket.setSoTimeout(SOCKET_TIMEOUT_MILLIS);
-
-            // Tạo output stream và flush trước khi tạo input stream,
-            // tránh hai đầu Socket chờ nhau trong lúc khởi tạo.
-            output = new ObjectOutputStream(socket.getOutputStream());
-            output.flush();
-
-            input = new ObjectInputStream(socket.getInputStream());
+            output = new BufferedWriter(
+                    new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+            input = new BufferedReader(
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         }
 
         private void send(NetworkMessage message) throws IOException {
-            output.writeObject(message);
-            output.flush();
-            output.reset();
+            NetworkMessageJsonCodec.writeMessage(output, message);
         }
 
-        private NetworkMessage receive()
-                throws IOException, ClassNotFoundException {
+        private void sendRawLine(String rawLine) throws IOException {
+            output.write(rawLine);
+            output.write('\n');
+            output.flush();
+        }
 
-            Object value = input.readObject();
-
-            if (!(value instanceof NetworkMessage message)) {
-                throw new IOException(
-                        "Server trả về object không phải NetworkMessage."
-                );
+        private NetworkMessage receive() throws IOException {
+            NetworkMessage message = NetworkMessageJsonCodec.readMessage(input);
+            if (message == null) {
+                throw new IOException("Kết nối socket đã đóng trước khi nhận phản hồi.");
             }
-
             return message;
         }
 

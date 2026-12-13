@@ -5,14 +5,17 @@ import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.AuctionEndDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
+import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
 import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductInputDTO;
 import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.ProductUpdateDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.dto.UserSummaryDTO;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -128,6 +131,57 @@ public final class AuctionGateway {
         return placeBid(new BidRequestDTO(auctionId, getCurrentUserId(), amount));
     }
 
+    public CompletionStage<ProductResultDTO> createAuction(CreateAuctionRequestDTO request) {
+        Objects.requireNonNull(request, "request");
+        return enqueue(result -> session.createAuction(
+                request,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<PaymentResultDTO> payAuction(String auctionId) {
+        Objects.requireNonNull(auctionId, "auctionId");
+        return enqueue(result -> session.payAuction(
+                auctionId,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<List<UserSummaryDTO>> requestUsers() {
+        return requestUsers("REQUEST");
+    }
+
+    public CompletionStage<List<UserSummaryDTO>> requestUsers(String query) {
+        return enqueue(result -> session.requestUsers(
+                query,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<RegisterResultDTO> lockUser(String username) {
+        Objects.requireNonNull(username, "username");
+        return enqueue(result -> session.lockUser(
+                username,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<RegisterResultDTO> unlockUser(String username) {
+        Objects.requireNonNull(username, "username");
+        return enqueue(result -> session.unlockUser(
+                username,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<ProductResultDTO> cancelAuction(String auctionId) {
+        Objects.requireNonNull(auctionId, "auctionId");
+        return enqueue(result -> session.cancelAuction(
+                auctionId,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
     public Runnable onNewBid(Consumer<BidDTO> listener) {
         session.setBidConsumer(listener);
         return () -> session.setBidConsumer(null);
@@ -136,6 +190,11 @@ public final class AuctionGateway {
     public Runnable onAuctionEnded(Consumer<AuctionEndDTO> listener) {
         session.setAuctionEndConsumer(listener);
         return () -> session.setAuctionEndConsumer(null);
+    }
+
+    public Runnable onAuctionListRefresh(Runnable listener) {
+        session.setAuctionRefreshConsumer(listener);
+        return () -> session.setAuctionRefreshConsumer(null);
     }
 
     public void setNewBidListener(Consumer<BidDTO> listener) {
