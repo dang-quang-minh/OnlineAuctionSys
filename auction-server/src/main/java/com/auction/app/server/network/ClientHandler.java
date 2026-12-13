@@ -113,7 +113,8 @@ final class ClientHandler implements Runnable, AutoCloseable {
             case NetworkMessage.PLACE_BID ->
                     handlePlaceBid(message);
 
-            case NetworkMessage.USER_LOCK,
+            case NetworkMessage.USER_LIST,
+                 NetworkMessage.USER_LOCK,
                  NetworkMessage.USER_UNLOCK,
                  NetworkMessage.AUCTION_CANCEL ->
                     handleAdminAction(message);

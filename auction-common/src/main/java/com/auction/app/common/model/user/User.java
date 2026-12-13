@@ -35,6 +35,10 @@ public abstract class User implements Serializable {
         return email;
     }
 
+    public String getPassword() {
+        return password;
+    }
+
     public boolean isActive() {
         return active == null || active;
     }

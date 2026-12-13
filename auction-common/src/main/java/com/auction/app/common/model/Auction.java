@@ -353,9 +353,65 @@ public class Auction implements Serializable {
         }
     }
 
+    /**
+     * Lấy mã định danh của người dùng đang giữ mức giá cao nhất hiện tại
+     * hoặc người thắng cuộc của phiên đấu giá.
+     *
+     * @return mã định danh người đặt giá thắng cuộc, hoặc {@code null} nếu phiên chưa có lượt đặt giá nào
+     */
     public String getWinnerBidderId() {
         return getWinningBid()
                 .map(Bid::getBidderId)
                 .orElse(null);
+    }
+
+    /**
+     * Khôi phục toàn bộ trạng thái của phiên đấu giá từ dữ liệu lưu trữ bền vững (SQLite).
+     * Phương thức ghi đè trực tiếp thời gian kết thúc, giá hiện tại, trạng thái phiên,
+     * lịch sử đặt giá và danh sách người theo dõi trong vùng khóa an toàn đa luồng.
+     *
+     * @param persistedEndsAt      thời điểm kết thúc phiên đã lưu trong cơ sở dữ liệu
+     * @param persistedCurrentPrice mức giá hiện tại đã lưu của phiên đấu giá
+     * @param persistedStatus      trạng thái hoạt động đã lưu của phiên đấu giá
+     * @param persistedBids        danh sách lịch sử các lượt đặt giá {@link Bid} đã lưu
+     * @param persistedFollowerIds tập hợp mã người dùng đang theo dõi phiên đấu giá
+     */
+    public void restoreFromPersistence(
+            Instant persistedEndsAt,
+            double persistedCurrentPrice,
+            AuctionStatus persistedStatus,
+            List<Bid> persistedBids,
+            Set<String> persistedFollowerIds) {
+        lock.lock();
+        try {
+            this.endsAt = Objects.requireNonNull(persistedEndsAt, "persistedEndsAt");
+            this.currentPrice = persistedCurrentPrice;
+            this.status = Objects.requireNonNull(persistedStatus, "persistedStatus");
+            this.bids.clear();
+            if (persistedBids != null) {
+                this.bids.addAll(persistedBids);
+            }
+            this.followerIds.clear();
+            if (persistedFollowerIds != null) {
+                this.followerIds.addAll(persistedFollowerIds);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Lấy bản sao bất biến chứa danh sách mã người dùng đang theo dõi phiên đấu giá.
+     * Thao tác được bảo vệ bởi khóa đồng thời để đảm bảo tính nhất quán dữ liệu.
+     *
+     * @return tập hợp chỉ đọc ({@link Set}) chứa các mã định danh người theo dõi phiên
+     */
+    public Set<String> getFollowerIds() {
+        lock.lock();
+        try {
+            return Set.copyOf(followerIds);
+        } finally {
+            lock.unlock();
+        }
     }
 }

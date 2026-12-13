@@ -7,6 +7,8 @@ import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.service.AccountService;
+import com.auction.app.common.dto.UserSummaryDTO;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -35,44 +37,90 @@ public class AccountHandler {
      * Xử lý thông điệp liên quan đến tài khoản và trả về phản hồi tương ứng cho client.
      */
     public NetworkMessage handle(NetworkMessage message) {
-        // Kiểm tra message đầu vào khác null trước khi định tuyến theo loại thông điệp
         if (message == null) {
             return new NetworkMessage(NetworkMessage.ERROR, "Message không được để trống.");
         }
         return switch (message.getType()) {
             case NetworkMessage.LOGIN -> handleLogin(message);
             case NetworkMessage.REGISTER -> handleRegister(message);
-            case NetworkMessage.USER_LOCK -> handleLockUser(message);
-            case NetworkMessage.USER_UNLOCK -> handleUnlockUser(message);
+            case NetworkMessage.USER_LIST -> handleListUsers(message);
+            case NetworkMessage.USER_LOCK -> handleLockUser(message, null);
+            case NetworkMessage.USER_UNLOCK -> handleUnlockUser(message, null);
             default -> new NetworkMessage(
                     NetworkMessage.ERROR, "Loại thông điệp tài khoản không hỗ trợ: " + message.getType());
         };
     }
 
-    // Xử lý yêu cầu khóa tài khoản từ quản trị viên và trả về kết quả USER_LOCK_RESULT
-    private NetworkMessage handleLockUser(NetworkMessage message) {
-        if (!(message.getPayload() instanceof String username) || username.isBlank()) {
-            return new NetworkMessage(NetworkMessage.ERROR, "Tên tài khoản không hợp lệ.");
+    public NetworkMessage handleAdminRequest(NetworkMessage message, String adminId) {
+        if (message == null) {
+            return new NetworkMessage(NetworkMessage.ERROR, "Message không được để trống.");
         }
-        boolean success = accountService.lockUser(username);
+        return switch (message.getType()) {
+            case NetworkMessage.USER_LIST -> handleListUsers(message);
+            case NetworkMessage.USER_LOCK -> handleLockUser(message, adminId);
+            case NetworkMessage.USER_UNLOCK -> handleUnlockUser(message, adminId);
+            default -> handle(message);
+        };
+    }
+
+    private NetworkMessage handleListUsers(NetworkMessage message) {
+        String keyword = message.getPayload() instanceof String kw ? kw : "";
+        ArrayList<UserSummaryDTO> users = new ArrayList<>(
+                accountService.searchUsersForAdmin(keyword, null).stream()
+                        .map(u -> new UserSummaryDTO(
+                                u.getId(),
+                                u.getUsername(),
+                                u.getEmail(),
+                                u.getRole(),
+                                u.isActive()))
+                        .toList());
+        return new NetworkMessage(NetworkMessage.USER_LIST_RESULT, users);
+    }
+
+    // Xử lý yêu cầu khóa tài khoản từ quản trị viên và trả về kết quả USER_LOCK_RESULT
+    private NetworkMessage handleLockUser(NetworkMessage message, String adminId) {
+        if (!(message.getPayload() instanceof String target) || target.isBlank()) {
+            return new NetworkMessage(NetworkMessage.ERROR, "Thông tin tài khoản không hợp lệ.");
+        }
+        String trimmed = target.trim();
+        Optional<User> byId = accountService.findById(trimmed);
+        if (byId.isPresent()) {
+            boolean success = accountService.setUserActiveById(adminId, trimmed, false);
+            return new NetworkMessage(
+                    NetworkMessage.USER_LOCK_RESULT,
+                    new RegisterResultDTO(success, success
+                            ? "Đã khóa tài khoản " + byId.get().getUsername() + " thành công."
+                            : "Không thể khóa tài khoản quản trị viên."));
+        }
+        boolean success = accountService.lockUser(trimmed);
         return new NetworkMessage(
                 NetworkMessage.USER_LOCK_RESULT,
                 new RegisterResultDTO(success, success
-                        ? "Đã khóa tài khoản " + username + " thành công."
-                        : "Không tìm thấy tài khoản: " + username));
+                        ? "Đã khóa tài khoản " + trimmed + " thành công."
+                        : "Không tìm thấy tài khoản: " + trimmed));
     }
 
     // Xử lý yêu cầu mở khóa tài khoản từ quản trị viên và trả về kết quả USER_UNLOCK_RESULT
-    private NetworkMessage handleUnlockUser(NetworkMessage message) {
-        if (!(message.getPayload() instanceof String username) || username.isBlank()) {
-            return new NetworkMessage(NetworkMessage.ERROR, "Tên tài khoản không hợp lệ.");
+    private NetworkMessage handleUnlockUser(NetworkMessage message, String adminId) {
+        if (!(message.getPayload() instanceof String target) || target.isBlank()) {
+            return new NetworkMessage(NetworkMessage.ERROR, "Thông tin tài khoản không hợp lệ.");
         }
-        boolean success = accountService.unlockUser(username);
+        String trimmed = target.trim();
+        Optional<User> byId = accountService.findById(trimmed);
+        if (byId.isPresent()) {
+            boolean success = accountService.setUserActiveById(adminId, trimmed, true);
+            return new NetworkMessage(
+                    NetworkMessage.USER_UNLOCK_RESULT,
+                    new RegisterResultDTO(success, success
+                            ? "Đã mở khóa tài khoản " + byId.get().getUsername() + " thành công."
+                            : "Không thể thao tác với tài khoản quản trị viên."));
+        }
+        boolean success = accountService.unlockUser(trimmed);
         return new NetworkMessage(
                 NetworkMessage.USER_UNLOCK_RESULT,
                 new RegisterResultDTO(success, success
-                        ? "Đã mở khóa tài khoản " + username + " thành công."
-                        : "Không tìm thấy tài khoản: " + username));
+                        ? "Đã mở khóa tài khoản " + trimmed + " thành công."
+                        : "Không tìm thấy tài khoản: " + trimmed));
     }
 
     // Xử lý yêu cầu đăng nhập: kiểm tra đúng kiểu LoginDTO rồi ủy quyền cho AccountService
