@@ -246,7 +246,9 @@ class ServerLauncherPersistenceTest {
                     new RegisterRequestDTO("exp_bidder", "exp@test.com", "pass123", "BIDDER")).success());
             bidderId = server1.getAccountService().findByUsername("exp_bidder").orElseThrow().getId();
 
-            Seller seller = new Seller("SEL-EXP", "exp_seller", "pass123", "es@test.com");
+            assertTrue(server1.getAccountService().register(
+                    new RegisterRequestDTO("exp_seller", "es@test.com", "pass123", "SELLER")).success());
+            Seller seller = (Seller) server1.getAccountService().findByUsername("exp_seller").orElseThrow();
             Art art1 = new Art("P-EXP-1", seller.getId(), "Tranh Hết Hạn Có Giá", 1000.0, "A");
             Art art2 = new Art("P-EXP-2", seller.getId(), "Tranh Hết Hạn Không Giá", 1000.0, "B");
 

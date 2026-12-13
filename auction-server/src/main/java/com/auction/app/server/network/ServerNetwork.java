@@ -125,6 +125,7 @@ public final class ServerNetwork implements AutoCloseable {
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
+        dispatcher.register(NetworkMessage.USER_LIST, accountHandler::handle);
         dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
         dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
