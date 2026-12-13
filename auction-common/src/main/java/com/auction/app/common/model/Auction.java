@@ -10,12 +10,15 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -24,6 +27,7 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public class Auction implements Serializable {
     private static final long serialVersionUID = 1L;
+    private static final long ANTI_SNIPING_SECONDS = 30;
 
     // ID của phiên (immutable)
     private final String auctionId;
@@ -34,9 +38,8 @@ public class Auction implements Serializable {
     // Người bán (immutable)
     private final Seller seller;
 
-    // Thời điểm đóng phiên (immutable)
-    private final Instant endsAt;
-
+    // Thời điểm đóng phiên, có thể thay đổi khi nhận bid sát giờ.
+    private Instant endsAt;
 
     // Khóa giúp chống race condition và self-deadlock ở một số
     // thuộc tính và phương thức
@@ -44,6 +47,8 @@ public class Auction implements Serializable {
 
     // Danh sách các lượt đặt giá của phiên (immutable)
     private final List<Bid> bids = new ArrayList<>();
+    private Set<String> followerIds = new HashSet<>();
+
 
     // Giá đặt cao nhất của phiên (mutable, real-time)
     private double currentPrice;
@@ -53,6 +58,18 @@ public class Auction implements Serializable {
             throws IOException, ClassNotFoundException {
         in.defaultReadObject();
         this.lock = new ReentrantLock();
+        if (followerIds == null) {
+            followerIds = new HashSet<>();
+        }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        lock.lock();
+        try {
+            out.defaultWriteObject();
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Serial
@@ -137,7 +154,49 @@ public class Auction implements Serializable {
     }
 
     public Instant getEndsAt() {
-        return endsAt;
+        lock.lock();
+        try {
+            return endsAt;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Chụp giá, hạn chót và lịch sử cùng một thời điểm cho màn chi tiết. */
+    public State snapshot() {
+        lock.lock();
+        try {
+            return new State(currentPrice, status, endsAt, getWinnerBidderId(), List.copyOf(bids));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public record State(double currentPrice, AuctionStatus status, Instant endsAt,
+                        String winnerBidderId, List<Bid> bids) {
+    }
+
+    public void setFollowedBy(String userId, boolean following) {
+        Objects.requireNonNull(userId, "userId");
+        lock.lock();
+        try {
+            if (following) {
+                followerIds.add(userId);
+            } else {
+                followerIds.remove(userId);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isFollowedBy(String userId) {
+        lock.lock();
+        try {
+            return followerIds.contains(userId);
+        } finally {
+            lock.unlock();
+        }
     }
 
     // Phương thức lấy ra lịch sử đặt giá ở hiện tại
@@ -172,6 +231,20 @@ public class Auction implements Serializable {
                 throw new IllegalStateException("Chỉ phiên RUNNING mới có thể kết thúc.");
             }
             status = AuctionStatus.FINISHED;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Đóng phiên nếu hạn chót hiện tại đã tới, kể cả sau khi được gia hạn. */
+    public boolean finishIfDue(Instant now) {
+        lock.lock();
+        try {
+            if (status != AuctionStatus.RUNNING || now.isBefore(endsAt)) {
+                return false;
+            }
+            finish();
+            return true;
         } finally {
             lock.unlock();
         }
@@ -225,8 +298,16 @@ public class Auction implements Serializable {
         }
     }
 
-    // Phương thức giúp đặt giá cho phiên
     public Bid placeBid(double amount, String bidderId)
+            throws AuctionClosedException, InvalidBidException {
+        return placeBid(amount, bidderId, Clock.systemUTC());
+    }
+
+    /**
+     * Dùng đồng hồ của server để xét hạn nhận giá và ghi thời điểm bid.
+     * Bid hợp lệ trong 30 giây cuối cộng thêm 30 giây vào hạn hiện tại.
+     */
+    public Bid placeBid(double amount, String bidderId, Clock clock)
             throws AuctionClosedException, InvalidBidException {
         // Kiểm tra sự tồn tại của ID của người đặt giá
         // và ném NullPointerException (bidderId không được null) hoặc IllegalArgumentException tùy điều kiện
@@ -245,7 +326,8 @@ public class Auction implements Serializable {
                         status.name()
                 );
             }
-            if (!Instant.now().isBefore(endsAt)) {
+            Instant bidTime = clock.instant();
+            if (!bidTime.isBefore(endsAt)) {
                 throw new AuctionClosedException(auctionId, "EXPIRED");
             }
 
@@ -262,8 +344,14 @@ public class Auction implements Serializable {
                     UUID.randomUUID().toString(),
                     bidderId,
                     amount,
-                    Instant.now()
+                    bidTime
             );
+            if (!bidTime.isBefore(endsAt.minusSeconds(ANTI_SNIPING_SECONDS))) {
+                Instant latestExtendableDeadline = Instant.MAX.minusSeconds(ANTI_SNIPING_SECONDS);
+                endsAt = endsAt.isAfter(latestExtendableDeadline)
+                        ? Instant.MAX
+                        : endsAt.plusSeconds(ANTI_SNIPING_SECONDS);
+            }
             bids.add(bid);
             currentPrice = amount;
 
