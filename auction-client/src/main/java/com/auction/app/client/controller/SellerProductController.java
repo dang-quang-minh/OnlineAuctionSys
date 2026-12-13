@@ -2,6 +2,7 @@ package com.auction.app.client.controller;
 
 import com.auction.app.client.network.ClientSession;
 import com.auction.app.client.view.ViewNavigator;
+import com.auction.app.client.view.DialogStyler;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductInputDTO;
@@ -18,6 +19,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -90,18 +92,46 @@ public class SellerProductController {
     private void setupTable() {
         NumberFormat currencyFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
 
-        idColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().productId()));
+        idColumn.setCellValueFactory(data -> new SimpleStringProperty(shortProductId(
+                data.getValue().productId())));
         typeColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().type()));
         nameColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().name()));
         priceColumn.setCellValueFactory(data -> new SimpleStringProperty(
                 currencyFormat.format(data.getValue().startingPrice()) + " đ"));
         detailColumn.setCellValueFactory(data -> new SimpleStringProperty(formatSpecificDetail(data.getValue())));
+        typeColumn.setCellFactory(column -> new TableCell<>() {
+            private final Label badge = new Label();
+
+            {
+                badge.getStyleClass().add("product-type-badge");
+            }
+
+            @Override
+            protected void updateItem(String type, boolean empty) {
+                super.updateItem(type, empty);
+                if (empty || type == null || type.isBlank()) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                badge.setText(type);
+                setText(null);
+                setGraphic(badge);
+            }
+        });
 
         productTable.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             if (newVal != null) {
                 populateFormForEdit(newVal);
             }
         });
+    }
+
+    private static String shortProductId(String productId) {
+        if (productId == null || productId.length() <= 7) {
+            return productId;
+        }
+        return "#" + productId.substring(productId.length() - 6);
     }
 
     private String formatSpecificDetail(ProductDetailDTO dto) {
@@ -149,9 +179,12 @@ public class SellerProductController {
         originField.setText(dto.origin() != null ? dto.origin() : "");
         yearField.setText(dto.manufacturingYear() != null ? String.valueOf(dto.manufacturingYear()) : "");
 
-        createButton.setDisable(true);
-        updateButton.setDisable(false);
-        deleteButton.setDisable(false);
+        createButton.setVisible(false);
+        createButton.setManaged(false);
+        updateButton.setVisible(true);
+        updateButton.setManaged(true);
+        deleteButton.setVisible(true);
+        deleteButton.setManaged(true);
         if (openAuctionButton != null) {
             openAuctionButton.setDisable(false);
         }
@@ -164,7 +197,6 @@ public class SellerProductController {
         formTitleLabel.setText("Thêm sản phẩm mới");
         typeComboBox.setDisable(false);
         typeComboBox.setValue("ART");
-        typeComboBox.setValue("ART");
 
         nameField.clear();
         priceField.clear();
@@ -172,12 +204,18 @@ public class SellerProductController {
         originField.clear();
         yearField.clear();
 
-        createButton.setDisable(false);
-        updateButton.setDisable(true);
-        deleteButton.setDisable(true);
+        createButton.setVisible(true);
+        createButton.setManaged(true);
+        updateButton.setVisible(false);
+        updateButton.setManaged(false);
+        deleteButton.setVisible(false);
+        deleteButton.setManaged(false);
         if (openAuctionButton != null) {
             openAuctionButton.setDisable(true);
         }
+        statusLabel.setText(productTable.getItems().isEmpty()
+                ? ""
+                : productTable.getItems().size() + " sản phẩm");
     }
 
     @FXML
@@ -226,6 +264,7 @@ public class SellerProductController {
         }
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        DialogStyler.apply(confirm, productTable);
         confirm.setTitle("Xác nhận xóa");
         confirm.setHeaderText("Xóa sản phẩm \"" + selectedProduct.name() + "\"?");
         confirm.setContentText("Thao tác này không thể hoàn tác.");
@@ -276,7 +315,7 @@ public class SellerProductController {
 
     private void updateTable(List<ProductDetailDTO> products) {
         productTable.setItems(FXCollections.observableArrayList(products));
-        statusLabel.setText("Đang hiển thị " + products.size() + " sản phẩm.");
+        statusLabel.setText("· " + products.size() + " sản phẩm");
     }
 
     private ProductInputDTO buildInputFromForm() {
@@ -289,7 +328,8 @@ public class SellerProductController {
 
         double price;
         try {
-            price = Double.parseDouble(priceField.getText().trim());
+            String priceText = priceField.getText().trim().replace(".", "");
+            price = Double.parseDouble(priceText);
             if (price <= 0) {
                 statusLabel.setText("Giá khởi điểm phải lớn hơn 0.");
                 return null;
@@ -347,6 +387,7 @@ public class SellerProductController {
         }
 
         TextInputDialog dialog = new TextInputDialog("60");
+        DialogStyler.apply(dialog, productTable);
         dialog.setTitle("Mở phiên đấu giá");
         dialog.setHeaderText("Sản phẩm: " + selected.name()
                 + " (Giá khởi điểm: " + selected.startingPrice() + ")");
