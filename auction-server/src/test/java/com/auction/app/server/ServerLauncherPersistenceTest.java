@@ -26,7 +26,9 @@ import java.io.Serial;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -264,7 +266,8 @@ class ServerLauncherPersistenceTest {
             deadline = Instant.now().plusMillis(800);
             Auction withBid = new Auction("AUC-EXP-WIN", art1, seller, deadline);
             withBid.start();
-            withBid.placeBid(1200.0, bidderId);
+            // Đặt giá ngoài cửa sổ gia hạn để vẫn mô phỏng phiên hết hạn lúc server tắt.
+            withBid.placeBid(1200.0, bidderId, Clock.fixed(deadline.minusSeconds(31), ZoneOffset.UTC));
 
             Auction withoutBid = new Auction("AUC-EXP-EMPTY", art2, seller, deadline);
             withoutBid.start();
