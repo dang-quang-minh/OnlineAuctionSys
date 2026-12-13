@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -166,7 +167,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     /**
-     * Một lần gọi model, một thông báo NEW_BID khi thành công.
+     * Một thông báo NEW_BID khi thành công. Báo tải lại phiên khi hạn chót thay đổi.
      * Không đọc bid cuối từ lịch sử vì bid khác có thể được nhận đồng thời.
      * Lỗi từ model được truyền nguyên vẹn cho bên gọi, không phát event khi bid bị từ chối.
      *
@@ -192,10 +193,14 @@ public final class AuctionManager implements Subject, AutoCloseable {
         PendingEvent pending;
         boolean drain;
         synchronized (events) {
-            Bid bid = auction.placeBid(request.amount(), request.bidderId());
+            Instant previousDeadline = auction.getEndsAt();
+            Bid bid = auction.placeBid(request.amount(), request.bidderId(), clock);
             result = new BidDTO(
                     bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
-            pending = new PendingEvent(new NetworkMessage(NetworkMessage.NEW_BID, result));
+            NetworkMessage newBid = new NetworkMessage(NetworkMessage.NEW_BID, result);
+            pending = previousDeadline.equals(auction.getEndsAt())
+                    ? new PendingEvent(newBid)
+                    : new PendingEvent(newBid, new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
             drain = enqueue(events, pending);
         }
         deliver(events, pending, drain);
@@ -203,11 +208,11 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     private static final class PendingEvent {
-        private final NetworkMessage message;
+        private final List<NetworkMessage> messages;
         private final CountDownLatch delivered = new CountDownLatch(1);
 
-        private PendingEvent(NetworkMessage message) {
-            this.message = message;
+        private PendingEvent(NetworkMessage... messages) {
+            this.messages = List.of(messages);
         }
     }
 
@@ -239,7 +244,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
                         }
                     }
                     try {
-                        notifyObservers(next.message);
+                        next.messages.forEach(this::notifyObservers);
                     } finally {
                         next.delivered.countDown();
                     }
@@ -316,36 +321,46 @@ public final class AuctionManager implements Subject, AutoCloseable {
         if (closed) {
             return;
         }
-        AuctionStatus status = auction.getStatus();
-        if (status == AuctionStatus.OPEN) {
-            synchronized (lifecycleLock) {
-                // Phiên có thể được start trễ. Không bỏ mất lịch, không tự ép OPEN -> FINISHED.
-                if (!closed) {
-                    scheduler.schedule(() -> finishAuction(auction), OPEN_RECHECK_DELAY_NANOS, TimeUnit.NANOSECONDS);
+        AuctionEvents events = auctionEvents.computeIfAbsent(
+                auction.getAuctionId(), ignored -> new AuctionEvents());
+        PendingEvent pending;
+        boolean drain;
+        synchronized (events) {
+            if (closed) {
+                return;
+            }
+            AuctionStatus status = auction.getStatus();
+            if (status == AuctionStatus.OPEN) {
+                // Một phiên OPEN có thể được start trễ.
+                scheduleDeadlineCheck(auction, true);
+                return;
+            }
+            if (status != AuctionStatus.RUNNING) {
+                return;
+            }
+
+            Instant now = clock.instant();
+            if (!auction.finishIfDue(now)) {
+                if (auction.getStatus() == AuctionStatus.RUNNING) {
+                    // Giữ một lịch. Khi hạn cũ tới, kiểm tra lại hạn từ bid gần nhất.
+                    scheduleDeadlineCheck(auction, false);
                 }
+                return;
             }
-            return;
+            AuctionEndDTO result = new AuctionEndDTO(auction.getAuctionId(),
+                    auction.getWinnerBidderId(), auction.getCurrentPrice(), now);
+            pending = new PendingEvent(new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
+            drain = enqueue(events, pending);
         }
-        if (status != AuctionStatus.RUNNING) {
-            return;
-        }
-        try {
-            AuctionEvents events = auctionEvents.computeIfAbsent(
-                    auction.getAuctionId(), ignored -> new AuctionEvents());
-            PendingEvent pending;
-            boolean drain;
-            synchronized (events) {
-                auction.finish();
-                Optional<Bid> winner = auction.getWinningBid();
-                AuctionEndDTO result = new AuctionEndDTO(auction.getAuctionId(),
-                        winner.map(Bid::getBidderId).orElse(null), auction.getCurrentPrice(), clock.instant());
-                pending = new PendingEvent(new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
-                drain = enqueue(events, pending);
+        deliver(events, pending, drain);
+    }
+
+    private void scheduleDeadlineCheck(Auction auction, boolean recheckOpenAuction) {
+        synchronized (lifecycleLock) {
+            if (!closed) {
+                long delay = recheckOpenAuction ? OPEN_RECHECK_DELAY_NANOS : delayUntil(auction.getEndsAt());
+                scheduler.schedule(() -> finishAuction(auction), delay, TimeUnit.NANOSECONDS);
             }
-            deliver(events, pending, drain);
-        } catch (IllegalStateException exception) {
-            // Một luồng khác có thể đã finish giữa getStatus() và finish().
-            LOGGER.log(System.Logger.Level.DEBUG, "Phiên đã đổi trạng thái trước lịch đóng.", exception);
         }
     }
 

@@ -12,7 +12,7 @@ public abstract class User implements Serializable {
     private final String username;
     private final String password;
     private final String email;
-    private Boolean active = Boolean.TRUE;
+    private volatile Boolean active = Boolean.TRUE;
 
     protected User(String id, String username, String password, String email) {
         this.id = Objects.requireNonNull(id, "id");
