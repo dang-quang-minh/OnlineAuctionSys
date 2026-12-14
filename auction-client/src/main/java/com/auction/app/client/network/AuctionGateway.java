@@ -243,13 +243,6 @@ public final class AuctionGateway {
         result.completeExceptionally(new IOException(errorMessage));
     }
 
-    public CompletionStage<List<UserSummaryDTO>> requestUsers(String keyword) {
-        return enqueue(result -> session.requestUsers(
-                keyword,
-                result::complete,
-                message -> completeWithError(result, message)));
-    }
-
     public CompletionStage<RegisterResultDTO> lockUser(String targetUserOrUsername) {
         Objects.requireNonNull(targetUserOrUsername, "targetUserOrUsername");
         return enqueue(result -> session.lockUser(
