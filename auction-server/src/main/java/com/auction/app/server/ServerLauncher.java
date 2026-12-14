@@ -132,7 +132,8 @@ public final class ServerLauncher {
                     accountService,
                     productStore,
                     auctionManager,
-                    seedDemo);
+                    seedDemo,
+                    saveSnapshotAction);
         }
 
         // Gắn callback lưu tổng hợp vào AccountService để mọi lần đăng ký/khóa/mở khóa không ghi đè mất phiên
@@ -250,13 +251,14 @@ public final class ServerLauncher {
             AccountService accountService,
             ConcurrentMap<String, Product> productStore,
             AuctionManager auctionManager,
-            boolean seedDemo) {
+            boolean seedDemo, Runnable saveSnapshotAction) {
         Map<String, User> users = accountService.getAllUsers();
         users.values().forEach(auctionManager::registerUser);
 
         if (snapshot == null) {
             if (seedDemo) {
                 seedDemoAuction(accountService, productStore, auctionManager);
+                saveSnapshotAction.run(); // Ghi ngay dữ liệu mẫu xuống data/auction.db
             }
             return;
         }
