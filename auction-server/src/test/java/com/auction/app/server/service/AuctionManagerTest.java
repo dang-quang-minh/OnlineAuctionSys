@@ -316,6 +316,7 @@ class AuctionManagerTest {
     @Test
     void validLastSecondBidsExtendDeadlineAndOnlyFinalDeadlineClosesAuction() throws Exception {
         Instant originalDeadline = Instant.now().plusSeconds(120);
+        // Điều khiển đồng hồ để kiểm tra đúng các mốc thời gian trong một lượt chạy test.
         AtomicReference<Instant> now = new AtomicReference<>(originalDeadline.minusSeconds(60));
         Clock currentClock = mock(Clock.class);
         when(currentClock.instant()).thenAnswer(call -> now.get());
@@ -344,6 +345,7 @@ class AuctionManagerTest {
             assertEquals(firstExtension, events.get(1).getPayload());
             assertEquals("REFRESH", events.get(2).getPayload());
 
+            // Kích hoạt tác vụ cũ đúng hạn ban đầu để kiểm tra việc đặt lịch lại.
             now.set(originalDeadline);
             deadlineTask().run();
             assertEquals(AuctionStatus.RUNNING, auction.getStatus());
