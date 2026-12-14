@@ -39,11 +39,11 @@ public final class ClientSession {
     private volatile Consumer<LoginResultDTO> loginConsumer;
     private volatile Consumer<RegisterResultDTO> registerConsumer;
     private volatile Consumer<List<AuctionDTO>> auctionConsumer;
+    private volatile Runnable auctionRefreshConsumer;
     private volatile Consumer<AuctionDetailDTO> auctionDetailConsumer;
     private volatile Consumer<BidDTO> bidConsumer;
     private volatile Consumer<BidDTO> bidResultConsumer;
     private volatile Consumer<AuctionEndDTO> auctionEndConsumer;
-    private volatile Runnable auctionRefreshConsumer;
     private volatile Consumer<List<ProductDetailDTO>> productListConsumer;
     private volatile Consumer<ProductResultDTO> productResultConsumer;
     private volatile Consumer<ProductResultDTO> createAuctionConsumer;
@@ -501,11 +501,11 @@ public final class ClientSession {
         loginConsumer = null;
         registerConsumer = null;
         auctionConsumer = null;
+        auctionRefreshConsumer = null;
         auctionDetailConsumer = null;
         bidConsumer = null;
         bidResultConsumer = null;
         auctionEndConsumer = null;
-        auctionRefreshConsumer = null;
         productListConsumer = null;
         productResultConsumer = null;
         createAuctionConsumer = null;

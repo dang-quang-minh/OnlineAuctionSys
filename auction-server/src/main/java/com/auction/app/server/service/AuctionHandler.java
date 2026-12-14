@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Dịch vụ tạo, xem chi tiết và theo dõi phiên đấu giá.
@@ -47,18 +48,40 @@ public final class AuctionHandler {
 
     /** Xử lý CREATE_AUCTION với thời lượng theo phút từ client. */
     public AuctionDTO createAuction(CreateAuctionRequestDTO request, Seller seller, Product product) {
+        return createAuction(request, seller, product, manager::createAuction);
+    }
+
+    /**
+     * Creates and registers an auction through the supplied pre-publication action.
+     * The action can persist the auction before it becomes visible to other clients.
+     */
+    public AuctionDTO createAuction(
+            CreateAuctionRequestDTO request,
+            Seller seller,
+            Product product,
+            Consumer<Auction> auctionRegistrar) {
         Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(auctionRegistrar, "auctionRegistrar");
         Duration duration;
         try {
             duration = Duration.ofMinutes(request.durationMinutes());
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("Thời gian đấu giá không hợp lệ.", exception);
         }
-        return openAuction(request.productId(), seller, product, duration);
+        return openAuction(request.productId(), seller, product, duration, auctionRegistrar);
     }
 
     // Hai kiểu request dùng chung quy tắc mở phiên sau khi chuẩn hóa thời lượng thành Duration.
     private AuctionDTO openAuction(String productId, Seller seller, Product product, Duration duration) {
+        return openAuction(productId, seller, product, duration, manager::createAuction);
+    }
+
+    private AuctionDTO openAuction(
+            String productId,
+            Seller seller,
+            Product product,
+            Duration duration,
+            Consumer<Auction> auctionRegistrar) {
         Objects.requireNonNull(seller, "seller");
         Objects.requireNonNull(product, "product");
         if (!product.getId().equals(productId)) {
@@ -80,7 +103,7 @@ public final class AuctionHandler {
         String auctionId = "AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         Auction auction = new Auction(auctionId, product, seller, endsAt);
         auction.start();
-        manager.createAuction(auction);
+        auctionRegistrar.accept(auction);
         // Báo tải lại sau khi phiên đã được đăng ký và có lịch đóng để observer đọc được phiên mới.
         manager.notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
         return summary(auction, auction.snapshot());

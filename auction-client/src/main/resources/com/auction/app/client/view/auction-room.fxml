@@ -7,11 +7,14 @@
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.cell.PropertyValueFactory?>
+<?import javafx.scene.chart.LineChart?>
+<?import javafx.scene.chart.NumberAxis?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
 <VBox stylesheets="@styles.css" spacing="14" prefWidth="880" prefHeight="580"
+      styleClass="auction-room-view"
       style="-fx-padding: 24;"
       xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="com.auction.app.client.controller.AuctionRoomController">
@@ -20,7 +23,7 @@
     <HBox alignment="CENTER_LEFT" spacing="12">
         <Button text="← Quay lại danh sách" onAction="#backToList" styleClass="btn-secondary" />
         <Region HBox.hgrow="ALWAYS" />
-        <Label styleClass="gold-badge" text="⚡ PHÒNG ĐẤU GIÁ TRỰC TIẾP" />
+        <Label styleClass="gold-badge room-header-badge" text="⚡ PHÒNG ĐẤU GIÁ TRỰC TIẾP" />
     </HBox>
 
     <Separator opacity="0.15" />
@@ -54,26 +57,43 @@
             </VBox>
 
             <!-- Khung đặt giá mới -->
-            <VBox spacing="6">
+            <VBox fx:id="bidEntryCard" spacing="12" styleClass="bid-entry-card">
                 <Label styleClass="field-label" text="NHẬP MỨC GIÁ ĐẶT MỚI (VNĐ):" />
                 <HBox spacing="10" alignment="CENTER_LEFT">
                     <TextField fx:id="amountField" promptText="Nhập số tiền muốn trả..." HBox.hgrow="ALWAYS" />
-                    <Button fx:id="bidButton" text="ĐẶT GIÁ NGAY" onAction="#placeBid" styleClass="btn-gold" prefWidth="150" />
+                    <Button fx:id="bidButton" text="ĐẶT GIÁ NGAY" onAction="#placeBid"
+                            styleClass="btn-gold" prefWidth="150" />
+                </HBox>
+                <HBox fx:id="bidIncrementControls" spacing="10" alignment="CENTER_LEFT"
+                      styleClass="bid-increment-controls">
+                    <Label styleClass="text-muted" text="Muốn tăng thêm:" />
+                    <TextField fx:id="incrementField" promptText="Số tiền (đ)"
+                               styleClass="increment-field" HBox.hgrow="ALWAYS" />
+                    <Button text="Áp dụng" onAction="#applyBidIncrement"
+                            styleClass="btn-secondary" />
                 </HBox>
             </VBox>
+            <Label fx:id="countdownLabel" styleClass="auction-countdown" text="-- : -- : --" />
 
+            <VBox fx:id="resultPanel" managed="false" visible="false" spacing="6"
+                  styleClass="auction-result-card">
+                <Label styleClass="auction-result-heading" text="Phiên đấu giá đã khép lại" />
+                <Label fx:id="resultLabel" styleClass="text-muted" wrapText="true" />
+            </VBox>
             <Label fx:id="messageLabel" styleClass="text-muted" wrapText="true" />
         </VBox>
 
         <!-- Cột phải: Bảng lịch sử đặt giá realtime -->
-        <VBox spacing="8" prefWidth="330" HBox.hgrow="NEVER">
-            <HBox alignment="CENTER_LEFT">
-                <Label style="-fx-font-weight: 800; -fx-font-size: 13px;" text="📜 LỊCH SỬ ĐẶT GIÁ" />
+        <VBox spacing="14" prefWidth="390" minWidth="360" HBox.hgrow="NEVER" styleClass="bid-history-panel">
+            <HBox alignment="CENTER_LEFT" spacing="12" styleClass="bid-history-heading">
+                <Label styleClass="history-icon" text="◷" />
+                <Label style="-fx-font-weight: 800; -fx-font-size: 13px;" text="LỊCH SỬ ĐẶT GIÁ" />
                 <Region HBox.hgrow="ALWAYS" />
-                <Label styleClass="text-muted" style="-fx-font-size: 11px;" text="Thời gian thực" />
+                <Label fx:id="liveIndicator" styleClass="live-indicator" text="● Live" />
             </HBox>
 
-            <TableView fx:id="bidHistoryTable" VBox.vgrow="ALWAYS" styleClass="table-view">
+            <TableView fx:id="bidHistoryTable" prefHeight="280" minHeight="180"
+                       styleClass="table-view bid-history-table">
                 <columns>
                     <TableColumn fx:id="timeColumn" prefWidth="85" text="Thời gian">
                         <cellValueFactory><PropertyValueFactory property="time" /></cellValueFactory>
@@ -89,6 +109,18 @@
                     <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
                 </columnResizePolicy>
             </TableView>
+            <VBox spacing="8" styleClass="price-chart-panel" VBox.vgrow="ALWAYS">
+                <Label styleClass="price-chart-title" text="BIỂU ĐỒ GIÁ REALTIME" />
+                <LineChart fx:id="priceChart" minHeight="170" prefHeight="220"
+                           styleClass="price-chart" VBox.vgrow="ALWAYS">
+                    <xAxis>
+                        <NumberAxis fx:id="bidIndexAxis" forceZeroInRange="true" />
+                    </xAxis>
+                    <yAxis>
+                        <NumberAxis fx:id="priceAxis" forceZeroInRange="false" />
+                    </yAxis>
+                </LineChart>
+            </VBox>
         </VBox>
     </HBox>
 </VBox>

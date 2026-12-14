@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -110,8 +111,10 @@ public final class ServerLauncher {
         AccountService accountService = new AccountService(
                 storageRepository, snapshotPathStr, snapshotLock, restoredSnapshot);
 
-        Runnable saveSnapshotAction = () -> persistUnifiedSnapshot(
-                snapshotLock, storageRepository, snapshotPathStr, accountService, productStore, auctionManager);
+        Consumer<Auction> persistSnapshot = pendingAuction -> persistUnifiedSnapshot(
+                snapshotLock, storageRepository, snapshotPathStr, accountService, productStore,
+                auctionManager, pendingAuction);
+        Runnable saveSnapshotAction = () -> persistSnapshot.accept(null);
 
         // Định nghĩa observer lắng nghe các sự kiện làm thay đổi trạng thái phiên để tự động ghi snapshot
         Observer persistenceObserver = message -> {
@@ -145,13 +148,24 @@ public final class ServerLauncher {
         ProductCatalogHandler productCatalogHandler = new ProductCatalogHandler(
                 productStore, saveSnapshotAction, inAuctionChecker, snapshotLock);
 
+        Consumer<Auction> auctionCreator = auction -> {
+            synchronized (snapshotLock) {
+                Product product = auction.getProduct();
+                if (productStore.get(product.getId()) != product) {
+                    throw new IllegalArgumentException("Sản phẩm đã thay đổi hoặc không còn trong danh mục.");
+                }
+                auctionManager.createAuction(auction, persistSnapshot);
+            }
+        };
+
         // Khởi tạo cổng mạng Socket với đủ 5 thành phần đã ghép thống nhất.
         ServerNetwork serverNetwork = new ServerNetwork(
                 port,
                 auctionManager,
                 accountHandler,
                 productCatalogHandler,
-                accountService);
+                accountService,
+                auctionCreator);
 
         // Bắt đầu lắng nghe kết nối; nếu bind cổng thất bại thì đóng AuctionManager ngay để không rò rỉ luồng
         try {
@@ -203,11 +217,14 @@ public final class ServerLauncher {
             String snapshotPath,
             AccountService accountService,
             Map<String, Product> productStore,
-            AuctionManager auctionManager) {
+            AuctionManager auctionManager,
+            Auction pendingAuction) {
         synchronized (snapshotLock) {
             try {
-                // Đảm bảo mọi sản phẩm gắn với phiên đang tồn tại đều có trong productStore trước khi lưu SQLite.
                 Map<String, Auction> auctions = auctionManager.getAllAuctions();
+                if (pendingAuction != null) {
+                    auctions.put(pendingAuction.getAuctionId(), pendingAuction);
+                }
                 for (Auction auction : auctions.values()) {
                     if (auction != null && auction.getProduct() != null) {
                         productStore.putIfAbsent(auction.getProduct().getId(), auction.getProduct());

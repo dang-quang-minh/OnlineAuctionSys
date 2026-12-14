@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -38,6 +39,7 @@ public final class ServerNetwork implements AutoCloseable {
     private final MessageDispatcher dispatcher;
     private final ProductCatalogHandler productCatalogHandler;
     private final AccountService accountService;
+    private final Consumer<Auction> auctionCreator;
     private final ExecutorService clientExecutor;
     private final Set<ClientHandler> clients = ConcurrentHashMap.newKeySet();
     private final Observer networkObserver = this::broadcast;
@@ -107,6 +109,22 @@ public final class ServerNetwork implements AutoCloseable {
             AccountHandler accountHandler,
             ProductCatalogHandler productCatalogHandler,
             AccountService accountService) {
+        this(
+                port,
+                auctionManager,
+                accountHandler,
+                productCatalogHandler,
+                accountService,
+                auctionManager::createAuction);
+    }
+
+    public ServerNetwork(
+            int port,
+            AuctionManager auctionManager,
+            AccountHandler accountHandler,
+            ProductCatalogHandler productCatalogHandler,
+            AccountService accountService,
+            Consumer<Auction> auctionCreator) {
         if (port < 0 || port > 65535) {
             throw new IllegalArgumentException(
                     "Cổng phải nằm trong khoảng 0-65535.");
@@ -121,6 +139,7 @@ public final class ServerNetwork implements AutoCloseable {
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
+        this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
 
         // Đăng ký bảng điều phối (route) cho từng loại thông điệp từ Client.
         // Các lệnh quản lý tài khoản (LOGIN, REGISTER, USER_LIST, USER_LOCK, USER_UNLOCK) đi qua AccountHandler.
@@ -188,7 +207,8 @@ public final class ServerNetwork implements AutoCloseable {
                         productCatalogHandler,
                         this::removeClient,
                         this::addClient,
-                        accountService);
+                        accountService,
+                        auctionCreator);
                 clientExecutor.execute(handler);
             } catch (IOException exception) {
                 if (running) {
@@ -357,7 +377,8 @@ public final class ServerNetwork implements AutoCloseable {
                     auction.getCurrentPrice(),
                     auction.getStatus(),
                     auction.getEndsAt(),
-                    auction.getWinnerBidderId()));
+                    auction.getWinnerBidderId(),
+                    auction.getBidHistory().size()));
         }
 
         return result;

@@ -9,6 +9,7 @@ import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.PaymentRequestDTO;
 import com.auction.app.common.dto.PaymentResultDTO;
 import com.auction.app.common.dto.ProductResultDTO;
+import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Admin;
 import com.auction.app.common.model.user.Bidder;
@@ -41,6 +42,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private final AuctionManager auctionManager;
     private final AuctionHandler auctionHandler;
     private final ProductCatalogHandler productCatalogHandler;
+    private final Consumer<Auction> auctionCreator;
     private final Consumer<ClientHandler> onClose;
     private final Consumer<ClientHandler> onReady;
     private final Object writeLock = new Object();
@@ -58,13 +60,15 @@ final class ClientHandler implements Runnable, AutoCloseable {
             ProductCatalogHandler productCatalogHandler,
             Consumer<ClientHandler> onClose,
             Consumer<ClientHandler> onReady,
-            AccountService accountService) {
+            AccountService accountService,
+            Consumer<Auction> auctionCreator) {
         this.socket = Objects.requireNonNull(socket, "socket");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
         this.auctionHandler = new AuctionHandler(auctionManager);
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
+        this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
         this.onClose = Objects.requireNonNull(onClose, "onClose");
         this.onReady = Objects.requireNonNull(onReady, "onReady");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
@@ -276,7 +280,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         try {
             // Handler mạng đã xác thực seller và tra sản phẩm. Service thực thi việc tạo phiên.
             AuctionDTO auction = auctionHandler.createAuction(
-                    new CreateAuctionRequestDTO(productId, durationMinutes), seller, product);
+                    new CreateAuctionRequestDTO(productId, durationMinutes), seller, product, auctionCreator);
             String auctionId = auction.auctionId();
 
             sendCreateAuctionResult(

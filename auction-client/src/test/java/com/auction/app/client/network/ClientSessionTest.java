@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,51 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientSessionTest {
+
+    @Test
+    void treatsAuctionRefreshBroadcastAsNotificationNotInvalidListResponse() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread serverThread = new Thread(() -> {
+                try (Socket socket = server.accept()) {
+                    BufferedWriter output = writerOf(socket);
+                    BufferedReader input = readerOf(socket);
+                    NetworkMessage request = NetworkMessageJsonCodec.readMessage(input);
+                    assertEquals(NetworkMessage.AUCTION_CANCEL, request.getType());
+                    NetworkMessageJsonCodec.writeMessage(
+                            output, new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.AUCTION_CANCEL_RESULT,
+                            new ProductResultDTO("auction-1", true, "cancelled")));
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            serverThread.start();
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port", Integer.toString(server.getLocalPort()));
+            CountDownLatch responseReady = new CountDownLatch(1);
+            AtomicReference<ProductResultDTO> response = new AtomicReference<>();
+            AtomicReference<String> error = new AtomicReference<>();
+            AtomicInteger refreshCount = new AtomicInteger();
+            ClientSession session = ClientSession.getInstance();
+            session.setAuctionRefreshConsumer(refreshCount::incrementAndGet);
+            try {
+                session.cancelAuction("auction-1", result -> {
+                    response.set(result);
+                    responseReady.countDown();
+                }, error::set);
+                assertTrue(responseReady.await(2, TimeUnit.SECONDS));
+                assertEquals(new ProductResultDTO("auction-1", true, "cancelled"), response.get());
+                assertEquals(1, refreshCount.get());
+                assertNull(error.get());
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
+            }
+        }
+    }
 
     @Test
     void deliversCreateAuctionResponseToCaller() throws Exception {
