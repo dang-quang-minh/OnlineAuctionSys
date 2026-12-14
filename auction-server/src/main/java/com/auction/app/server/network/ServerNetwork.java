@@ -250,6 +250,7 @@ public final class ServerNetwork implements AutoCloseable {
             return error("Payload AUCTION_DETAIL không hợp lệ.");
         }
         try {
+            // Service gom dữ liệu chi tiết nhất quán. Route đóng DTO vào phản hồi Socket.
             AuctionDetailDTO detail = auctionHandler.getAuctionDetail(auctionId);
             return new NetworkMessage(NetworkMessage.AUCTION_DETAIL_RESULT, detail);
         } catch (IllegalArgumentException exception) {

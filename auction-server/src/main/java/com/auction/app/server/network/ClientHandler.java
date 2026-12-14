@@ -235,6 +235,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
 
         try {
+            // Handler mạng đã xác thực seller và tra sản phẩm. Service thực thi việc tạo phiên.
             AuctionDTO auction = auctionHandler.createAuction(
                     new CreateAuctionRequestDTO(productId, durationMinutes), seller, product);
             String auctionId = auction.auctionId();
@@ -260,6 +261,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
             sendError("Bạn cần đăng nhập để đặt giá.");
             return;
         }
+        // Kiểm tra lại ở từng request vì admin có thể khóa tài khoản sau khi phiên đăng nhập đã mở.
         if (!currentUser.isActive()) {
             sendError("Tài khoản của bạn đã bị khóa bởi quản trị viên.");
             return;

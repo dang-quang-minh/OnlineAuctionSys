@@ -23,7 +23,11 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Dịch vụ tạo, xem chi tiết và theo dõi phiên đấu giá. */
+/**
+ * Dịch vụ tạo, xem chi tiết và theo dõi phiên đấu giá.
+ * Áp dụng nguyên lý một trách nhiệm (SRP) khi tầng mạng xử lý kết nối và chuyển yêu cầu
+ * vào service. Service kiểm tra nghiệp vụ tạo phiên và chuyển model thành DTO trả về.
+ */
 public final class AuctionHandler {
     private final AuctionManager manager;
 
@@ -53,6 +57,7 @@ public final class AuctionHandler {
         return openAuction(request.productId(), seller, product, duration);
     }
 
+    // Hai kiểu request dùng chung quy tắc mở phiên sau khi chuẩn hóa thời lượng thành Duration.
     private AuctionDTO openAuction(String productId, Seller seller, Product product, Duration duration) {
         Objects.requireNonNull(seller, "seller");
         Objects.requireNonNull(product, "product");
@@ -76,6 +81,7 @@ public final class AuctionHandler {
         Auction auction = new Auction(auctionId, product, seller, endsAt);
         auction.start();
         manager.createAuction(auction);
+        // Báo tải lại sau khi phiên đã được đăng ký và có lịch đóng để observer đọc được phiên mới.
         manager.notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
         return summary(auction, auction.snapshot());
     }
@@ -86,8 +92,9 @@ public final class AuctionHandler {
     }
 
     /**
-     * Dữ liệu chi tiết gồm hạn chót mới nhất và lịch sử bid theo thứ tự server nhận.
-     * Biểu đồ dùng amount và bidTime, còn bidId dùng để khử trùng với NEW_BID.
+     * Một DTO gói hạn chót và lịch sử bid theo thứ tự server nhận từ cùng bản chụp của phiên.
+     * Giao diện lấy {@code amount} và {@code bidTime} để vẽ biểu đồ, rồi dùng {@code bidId}
+     * để gộp các điểm trùng khi sự kiện {@code NEW_BID} đến trong lúc tải lịch sử.
      */
     public AuctionDetailDTO getAuctionDetail(String auctionId) {
         Auction auction = getAuction(auctionId);
@@ -106,12 +113,16 @@ public final class AuctionHandler {
         return new AuctionDetailDTO(summary(auction, state), productDetail, auction.getSeller().getUsername(), bids);
     }
 
-    /** userId lấy từ phiên đăng nhập đã xác thực của bên gọi. */
+    /**
+     * Đặt trạng thái theo dõi cho một tài khoản. Gửi lại cùng giá trị cho kết quả như lần đầu.
+     * Tầng gọi truyền {@code userId} từ phiên đăng nhập đã xác thực.
+     */
     public void setAuctionFollowed(String userId, String auctionId, boolean following) {
         requireUserId(userId);
         getAuction(auctionId).setFollowedBy(userId, following);
     }
 
+    /** Trả các phiên tài khoản còn theo dõi, theo hạn chót rồi theo mã phiên khi trùng hạn. */
     public List<AuctionDTO> getFollowedAuctions(String userId) {
         requireUserId(userId);
         return manager.getAllAuctions().values().stream()
