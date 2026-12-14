@@ -1,6 +1,7 @@
 package com.auction.app.server;
 
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.product.Product;
@@ -11,7 +12,7 @@ import com.auction.app.server.network.AccountHandler;
 import com.auction.app.server.network.ProductCatalogHandler;
 import com.auction.app.server.network.ServerNetwork;
 import com.auction.app.server.repository.AuctionDataSnapshot;
-import com.auction.app.server.repository.FileStorageRepository;
+import com.auction.app.server.repository.SqlStorageRepository;
 import com.auction.app.server.repository.StorageRepository;
 import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionManager;
@@ -36,7 +37,7 @@ import java.util.function.Predicate;
  */
 public final class ServerLauncher {
 
-    public static final String DEFAULT_SNAPSHOT_PATH = "data/auction_snapshot.dat";
+    public static final String DEFAULT_SNAPSHOT_PATH = "data/auction.db";;
     private static final System.Logger LOGGER = System.getLogger(ServerLauncher.class.getName());
 
     // Giữ tham chiếu tới phiên bản server đang chạy qua hàm main() để hỗ trợ lời gọi tĩnh saveCurrentSnapshot()
@@ -101,7 +102,7 @@ public final class ServerLauncher {
                 .normalize();
         String snapshotPathStr = resolvedPath.toString();
 
-        StorageRepository storageRepository = new FileStorageRepository();
+        StorageRepository storageRepository = new SqlStorageRepository();
         AuctionManager auctionManager = AuctionManager.createNew();
         ConcurrentMap<String, Product> productStore = new ConcurrentHashMap<>();
         Object snapshotLock = new Object();
@@ -225,6 +226,16 @@ public final class ServerLauncher {
             AuctionDataSnapshot snapshot = new AuctionDataSnapshot(
                     accountService.getAllUsers(), productStore, auctions);
             try {
+                for (Auction auction : auctionManager.getAllAuctions().values()) {
+                    if (auction != null && auction.getProduct() != null) {
+                        productStore.putIfAbsent(auction.getProduct().getId(), auction.getProduct());
+                    }
+                }
+                // Tạo bản chụp an toàn từ trạng thái hiện tại của cả 3 thành phần rồi ghi nguyên tử xuống đĩa
+                AuctionDataSnapshot snapshot = new AuctionDataSnapshot(
+                        accountService.getAllUsers(),
+                        productStore,
+                        auctionManager.getAllAuctions());
                 storageRepository.save(snapshotPath, snapshot);
                 LOGGER.log(System.Logger.Level.DEBUG, "Đã lưu snapshot tổng hợp tại: " + snapshotPath);
             } catch (IOException exception) {
@@ -246,7 +257,7 @@ public final class ServerLauncher {
 
         if (snapshot == null) {
             if (seedDemo) {
-                seedDemoAuction(productStore, auctionManager);
+                seedDemoAuction(accountService, productStore, auctionManager);
             }
             return;
         }
@@ -348,8 +359,10 @@ public final class ServerLauncher {
 
     // Tạo một phiên đấu giá mẫu khi khởi chạy demo lần đầu (chỉ chạy khi seedDemo=true và chưa có snapshot)
     private static void seedDemoAuction(
+            AccountService accountService,
             ConcurrentMap<String, Product> productStore,
             AuctionManager manager) {
+        accountService.register(new RegisterRequestDTO("seller", "seller@example.com", "demo", "SELLER"));
         Seller seller = new Seller("seller-demo", "seller", "demo", "seller@example.com");
         Art demoProduct = new Art(
                 "product-demo", seller.getId(), "Tranh phong cảnh", 1_000_000, "Nghệ sĩ demo");

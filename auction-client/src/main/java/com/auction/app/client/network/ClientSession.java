@@ -50,6 +50,7 @@ public final class ClientSession {
     private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<RegisterResultDTO> adminActionConsumer;
     private volatile Consumer<PaymentResultDTO> onPaymentSuccess;
+    private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<String> onPaymentError;
 
     private volatile String currentUserId;
@@ -349,6 +350,22 @@ public final class ClientSession {
                     }
                 }
             }
+            case NetworkMessage.USER_LIST_RESULT -> {
+                if (message.getPayload() instanceof List<?> values) {
+                    completePending(NetworkMessage.USER_LIST_RESULT);
+                    List<UserSummaryDTO> users = values.stream()
+                            .filter(UserSummaryDTO.class::isInstance)
+                            .map(UserSummaryDTO.class::cast)
+                            .toList();
+                    Consumer<List<UserSummaryDTO>> consumer = userListConsumer;
+                    userListConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(users);
+                    }
+                } else {
+                    failPending(NetworkMessage.USER_LIST_RESULT, "Phản hồi danh sách tài khoản không hợp lệ.");
+                }
+            }
             default -> handleError("Server trả về message không được hỗ trợ.");
         }
     }
@@ -489,6 +506,9 @@ public final class ClientSession {
             onPaymentSuccess = null;
             onPaymentError = null;
         }
+        if (responseTypes.contains(NetworkMessage.USER_LIST_RESULT)) {
+            userListConsumer = null;
+        }
     }
 
     private void clearAllCallbacks() {
@@ -511,6 +531,7 @@ public final class ClientSession {
         currentUserId = null;
         currentUserRole = null;
         currentUsername = null;
+        userListConsumer = null;
     }
 
     private record PendingRequest(
@@ -642,6 +663,17 @@ public final class ClientSession {
         sendRequest(
                 new NetworkMessage(NetworkMessage.AUCTION_CANCEL, auctionId),
                 NetworkMessage.AUCTION_CANCEL_RESULT,
+                onError);
+    }
+
+    public void requestUsers(
+            String keyword,
+            Consumer<List<UserSummaryDTO>> onSuccess,
+            Consumer<String> onError) throws IOException {
+        this.userListConsumer = onSuccess;
+        sendRequest(
+                new NetworkMessage(NetworkMessage.USER_LIST, keyword == null ? "" : keyword),
+                NetworkMessage.USER_LIST_RESULT,
                 onError);
     }
 }

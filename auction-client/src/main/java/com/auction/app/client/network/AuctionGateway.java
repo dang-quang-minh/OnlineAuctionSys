@@ -16,6 +16,7 @@ import com.auction.app.common.dto.ProductUpdateDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
 import com.auction.app.common.dto.UserSummaryDTO;
+
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -240,6 +241,29 @@ public final class AuctionGateway {
                 ? "Yêu cầu tới máy chủ thất bại."
                 : message;
         result.completeExceptionally(new IOException(errorMessage));
+    }
+
+    public CompletionStage<List<UserSummaryDTO>> requestUsers(String keyword) {
+        return enqueue(result -> session.requestUsers(
+                keyword,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<RegisterResultDTO> lockUser(String targetUserOrUsername) {
+        Objects.requireNonNull(targetUserOrUsername, "targetUserOrUsername");
+        return enqueue(result -> session.lockUser(
+                targetUserOrUsername,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<RegisterResultDTO> unlockUser(String targetUserOrUsername) {
+        Objects.requireNonNull(targetUserOrUsername, "targetUserOrUsername");
+        return enqueue(result -> session.unlockUser(
+                targetUserOrUsername,
+                result::complete,
+                message -> completeWithError(result, message)));
     }
 
     @FunctionalInterface

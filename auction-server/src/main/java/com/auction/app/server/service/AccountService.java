@@ -376,4 +376,61 @@ public class AccountService {
             return null;
         }
     }
+
+    /**
+     * Tìm kiếm và lọc danh sách người dùng phục vụ chức năng quản trị hệ thống.
+     * Hỗ trợ lọc theo trạng thái hoạt động và tìm kiếm không phân biệt hoa thường
+     * trên các trường mã người dùng, tên đăng nhập và địa chỉ email.
+     *
+     * @param keyword      từ khóa tìm kiếm (có thể {@code null} hoặc rỗng để lấy tất cả)
+     * @param activeFilter bộ lọc trạng thái hoạt động ({@code true}: đang hoạt động,
+     *                     {@code false}: đã khóa, {@code null}: tất cả trạng thái)
+     * @return danh sách các đối tượng {@link User} thỏa mãn điều kiện, sắp xếp tăng dần theo mã người dùng
+     */
+    public java.util.List<User> searchUsersForAdmin(String keyword, Boolean activeFilter) {
+        // Chuẩn hóa từ khóa về chữ thường và loại bỏ khoảng trắng thừa ở hai đầu
+        String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+
+        // Duyệt qua toàn bộ người dùng trong bộ nhớ và áp dụng chuỗi bộ lọc Stream
+        return usersById.values().stream()
+                // Lọc theo trạng thái kích hoạt nếu có chỉ định activeFilter
+                .filter(u -> activeFilter == null || u.isActive() == activeFilter)
+                // Lọc theo từ khóa khớp với ID, tên đăng nhập hoặc email (bỏ qua nếu từ khóa rỗng)
+                .filter(u -> kw.isEmpty()
+                        || u.getId().toLowerCase(Locale.ROOT).contains(kw)
+                        || u.getUsername().toLowerCase(Locale.ROOT).contains(kw)
+                        || u.getEmail().toLowerCase(Locale.ROOT).contains(kw))
+                // Sắp xếp danh sách kết quả tăng dần theo mã định danh người dùng
+                .sorted(java.util.Comparator.comparing(User::getId))
+                // Thu thập kết quả thành danh sách bất biến
+                .toList();
+    }
+
+    /**
+     * Thay đổi trạng thái kích hoạt (mở khóa hoặc vô hiệu hóa) của một tài khoản người dùng.
+     * Ngăn chặn quản trị viên tự khóa chính mình hoặc thay đổi trạng thái của tài khoản quản trị khác.
+     *
+     * @param adminId      mã định danh của quản trị viên đang thực hiện thao tác
+     * @param targetUserId mã định danh của tài khoản người dùng mục tiêu
+     * @param active       trạng thái mới cần thiết lập ({@code true} để kích hoạt, {@code false} để khóa)
+     * @return {@code true} nếu cập nhật và lưu trạng thái thành công; {@code false} nếu không hợp lệ
+     */
+    public boolean setUserActiveById(String adminId, String targetUserId, boolean active) {
+        // Từ chối thao tác nếu mã mục tiêu rỗng hoặc quản trị viên đang tự tác động lên chính mình
+        if (targetUserId == null || targetUserId.equals(adminId)) {
+            return false;
+        }
+
+        // Tra cứu tài khoản mục tiêu trong bộ nh
+        User target = usersById.get(targetUserId);
+        if (target == null || target.isAdmin()) {
+            return false;
+        }
+
+        // Cập nhật trạng thái hoạt động mới cho tài khoản mục tiêu
+        target.setActive(active);
+        // Đồng bộ ngay trạng thái thay đổi xuống cơ sở dữ liệu SQLite
+        persistState();
+        return true;
+    }
 }

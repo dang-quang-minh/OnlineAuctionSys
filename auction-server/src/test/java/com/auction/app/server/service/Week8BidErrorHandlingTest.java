@@ -12,7 +12,6 @@ import com.auction.app.common.model.user.Seller;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -23,14 +22,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Test hồi quy đi cùng phần sửa Job 2; không thay thế bộ test tổng thể của Job 3.
@@ -133,35 +130,35 @@ class Week8BidErrorHandlingTest {
     @ParameterizedTest
     @ValueSource(longs = {-1, 0, 1})
     void deadlineIsExclusiveWithoutSleepingOrRelyingOnScheduler(long offsetNanos) throws Exception {
-        Instant now = Instant.parse("2026-11-19T00:00:00Z");
+        Instant now = Instant.now();
         Instant endsAt = now.plusSeconds(60);
-        // Only the calling thread's Instant.now() is controlled; model/DTO/event code is real.
-        try (MockedStatic<Instant> time = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
-            time.when(Instant::now).thenReturn(now);
-            try (Scenario scenario = new Scenario(Clock.fixed(now, ZoneOffset.UTC), endsAt)) {
-                scenario.startWithAcceptedBid();
-                Snapshot before = scenario.snapshot();
-                Instant bidTime = endsAt.plusNanos(offsetNanos);
-                time.when(Instant::now).thenReturn(bidTime);
+        Clock clock = mock(Clock.class);
+        // Dùng chung một đồng hồ cho việc nhận bid và lập lịch.
+        when(clock.instant()).thenReturn(now);
+        try (Scenario scenario = new Scenario(clock, endsAt)) {
+            scenario.startWithAcceptedBid();
+            Snapshot before = scenario.snapshot();
+            Instant bidTime = endsAt.plusNanos(offsetNanos);
+            when(clock.instant()).thenReturn(bidTime);
 
-                if (offsetNanos < 0) {
-                    scenario.manager.processBid("A1", new BidRequestDTO("A1", "U2", 200));
-                    assertEquals(200, scenario.auction.getCurrentPrice());
-                    assertEquals(2, scenario.auction.getBidHistory().size());
-                    assertEquals(2, scenario.events.size());
-                    assertTrue(scenario.auction.getWinningBid().orElseThrow().getBidTime().isBefore(endsAt));
-                } else {
-                    AuctionClosedException failure = assertThrows(AuctionClosedException.class,
-                            () -> scenario.manager.processBid("A1", new BidRequestDTO("A1", "U2", 200)));
-                    assertEquals("AUCTION_CLOSED", failure.getErrorCode());
-                    assertEquals(before, scenario.snapshot());
-                }
+            if (offsetNanos < 0) {
+                scenario.manager.processBid("A1", new BidRequestDTO("A1", "U2", 200));
+                assertEquals(200, scenario.auction.getCurrentPrice());
+                assertEquals(2, scenario.auction.getBidHistory().size());
+                assertEquals(NetworkMessage.NEW_BID, scenario.events.get(1).getType());
+                assertEquals(NetworkMessage.AUCTION_LIST, scenario.events.get(2).getType());
+                assertEquals(bidTime, scenario.auction.getWinningBid().orElseThrow().getBidTime());
+            } else {
+                AuctionClosedException failure = assertThrows(AuctionClosedException.class,
+                        () -> scenario.manager.processBid("A1", new BidRequestDTO("A1", "U2", 200)));
+                assertEquals("AUCTION_CLOSED", failure.getErrorCode());
+                assertEquals(before, scenario.snapshot());
             }
         }
     }
 
     private record Snapshot(double price, List<Bid> history, Optional<Bid> winner,
-                            AuctionStatus status, List<NetworkMessage> events) {
+                            AuctionStatus status, Instant endsAt, List<NetworkMessage> events) {
     }
 
     private static final class Scenario implements AutoCloseable {
@@ -190,7 +187,7 @@ class Week8BidErrorHandlingTest {
 
         private Snapshot snapshot() {
             return new Snapshot(auction.getCurrentPrice(), auction.getBidHistory(), auction.getWinningBid(),
-                    auction.getStatus(), List.copyOf(events));
+                    auction.getStatus(), auction.getEndsAt(), List.copyOf(events));
         }
 
         @Override

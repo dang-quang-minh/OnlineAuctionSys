@@ -38,6 +38,8 @@ public final class NetworkMessage implements Serializable {
     public static final String AUCTION_CANCEL_RESULT = "AUCTION_CANCEL_RESULT";
     public static final String PAYMENT_REQUEST = "PAYMENT_REQUEST";
     public static final String PAYMENT_RESULT = "PAYMENT_RESULT";
+    public static final String USER_LIST = "USER_LIST";
+    public static final String USER_LIST_RESULT = "USER_LIST_RESULT";
 
     // Loại dữ liệu cần giao tiếp
     private final String type;

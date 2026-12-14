@@ -8,13 +8,14 @@ import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.PaymentRequestDTO;
 import com.auction.app.common.dto.PaymentResultDTO;
 import com.auction.app.common.dto.ProductResultDTO;
-import com.auction.app.common.model.Auction;
+import com.auction.app.common.dto.AuctionDTO;
 import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Admin;
 import com.auction.app.common.model.user.Bidder;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.service.AccountService;
+import com.auction.app.server.service.AuctionHandler;
 import com.auction.app.server.service.AuctionManager;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -28,7 +29,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -42,6 +42,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private final Socket socket;
     private final MessageDispatcher dispatcher;
     private final AuctionManager auctionManager;
+    private final AuctionHandler auctionHandler;
     private final ProductCatalogHandler productCatalogHandler;
     private final Consumer<Auction> auctionCreator;
     private final Consumer<ClientHandler> onClose;
@@ -66,6 +67,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         this.socket = Objects.requireNonNull(socket, "socket");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
+        this.auctionHandler = new AuctionHandler(auctionManager);
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
@@ -273,16 +275,9 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
 
         try {
-            String auctionId = "AUC-" + UUID.randomUUID()
-                    .toString()
-                    .substring(0, 8)
-                    .toUpperCase(Locale.ROOT);
-            Instant endsAt = Instant.now()
-                    .plus(Duration.ofMinutes(durationMinutes));
-
-            Auction auction = new Auction(auctionId, product, seller, endsAt);
-            auction.start();
-            auctionCreator.accept(auction);
+            AuctionDTO auction = auctionHandler.createAuction(
+                    new CreateAuctionRequestDTO(productId, durationMinutes), seller, product);
+            String auctionId = auction.auctionId();
 
             sendCreateAuctionResult(
                     responseType,

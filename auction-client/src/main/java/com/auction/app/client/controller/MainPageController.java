@@ -346,4 +346,9 @@ public class MainPageController {
     private void handleOpenSellerProducts(ActionEvent event) throws IOException {
         ViewNavigator.open("seller-product-view.fxml", (Node) event.getSource());
     }
+
+    @FXML
+    private void handleAdminManageUsers(ActionEvent event) throws IOException {
+        ViewNavigator.open("admin-users-view.fxml", (Node) event.getSource());
+    }
 }
