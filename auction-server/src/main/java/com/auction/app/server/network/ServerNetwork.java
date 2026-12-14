@@ -148,12 +148,6 @@ public final class ServerNetwork implements AutoCloseable {
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
-<<<<<<< Updated upstream
-        dispatcher.register(NetworkMessage.USER_LIST, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
-=======
->>>>>>> Stashed changes
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
         dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
         dispatcher.register(NetworkMessage.AUCTION_CANCEL, this::handleCancelAuction);
