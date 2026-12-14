@@ -65,16 +65,6 @@ public class Auction implements Serializable {
         }
     }
 
-    private void writeObject(ObjectOutputStream out) throws IOException {
-        // Giữ khóa suốt lần ghi snapshot Java để giá, bid và hạn chót thuộc cùng một thời điểm.
-        lock.lock();
-        try {
-            out.defaultWriteObject();
-        } finally {
-            lock.unlock();
-        }
-    }
-
     @Serial
     private void writeObject(ObjectOutputStream out) throws IOException {
         ObjectOutputStream.PutField fields = out.putFields();
