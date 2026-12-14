@@ -8,6 +8,7 @@ import com.auction.app.common.model.user.Seller;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
@@ -64,14 +65,25 @@ public class Auction implements Serializable {
         }
     }
 
+    // Sao chép toàn bộ trạng thái khả biến (endsAt, bids, followerIds, currentPrice, status) dưới khóa
+    // để bản ghi tuần tự hóa Java nhất quán kể cả khi có luồng đặt giá/theo dõi đồng thời.
+    @Serial
     private void writeObject(ObjectOutputStream out) throws IOException {
-        // Giữ khóa suốt lần ghi snapshot Java để giá, bid và hạn chót thuộc cùng một thời điểm.
+        ObjectOutputStream.PutField fields = out.putFields();
+        fields.put("auctionId", auctionId);
+        fields.put("product", product);
+        fields.put("seller", seller);
         lock.lock();
         try {
-            out.defaultWriteObject();
+            fields.put("endsAt", endsAt);
+            fields.put("bids", new ArrayList<>(bids));
+            fields.put("followerIds", new HashSet<>(followerIds));
+            fields.put("currentPrice", currentPrice);
+            fields.put("status", status);
         } finally {
             lock.unlock();
         }
+        out.writeFields();
     }
 
     // Constructor nhập thông tin chung cho phiên đấu giá

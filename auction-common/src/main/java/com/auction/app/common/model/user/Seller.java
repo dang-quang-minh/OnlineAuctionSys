@@ -1,6 +1,9 @@
 package com.auction.app.common.model.user;
 
 import com.auction.app.common.model.product.Product;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +17,15 @@ public class Seller extends User {
 
     public Seller(String id, String username, String password, String email) {
         super(id, username, password, email);
+    }
+
+    @Serial
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        ObjectOutputStream.PutField fields = out.putFields();
+        synchronized (this) {
+            fields.put("products", new ArrayList<>(products));
+        }
+        out.writeFields();
     }
 
     @Override

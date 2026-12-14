@@ -17,6 +17,7 @@ import com.auction.app.server.repository.StorageRepository;
 import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionManager;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;
@@ -35,7 +36,7 @@ import java.util.function.Predicate;
  */
 public final class ServerLauncher {
 
-    public static final String DEFAULT_SNAPSHOT_PATH = "data/auction.db";;
+    public static final String DEFAULT_SNAPSHOT_PATH = "data/auction.db";
     private static final System.Logger LOGGER = System.getLogger(ServerLauncher.class.getName());
 
     // Giữ tham chiếu tới phiên bản server đang chạy qua hàm main() để hỗ trợ lời gọi tĩnh saveCurrentSnapshot()
@@ -105,10 +106,10 @@ public final class ServerLauncher {
         ConcurrentMap<String, Product> productStore = new ConcurrentHashMap<>();
         Object snapshotLock = new Object();
 
-        // Nạp tài khoản từ snapshot (AccountService tự giữ sẵn admin mặc định nếu file chưa có hoặc bị hỏng)
-        AccountService accountService = new AccountService(storageRepository, snapshotPathStr);
+        AuctionDataSnapshot restoredSnapshot = loadSnapshotSafely(storageRepository, snapshotPathStr);
+        AccountService accountService = new AccountService(
+                storageRepository, snapshotPathStr, snapshotLock, restoredSnapshot);
 
-        // Định nghĩa hàm lưu snapshot tổng hợp duy nhất: đóng gói cùng lúc cả users, products và auctions
         Runnable saveSnapshotAction = () -> persistUnifiedSnapshot(
                 snapshotLock, storageRepository, snapshotPathStr, accountService, productStore, auctionManager);
 
@@ -124,8 +125,7 @@ public final class ServerLauncher {
         synchronized (snapshotLock) {
             auctionManager.registerObserver(persistenceObserver);
             restoreSnapshotOrSeed(
-                    storageRepository,
-                    snapshotPathStr,
+                    restoredSnapshot,
                     accountService,
                     productStore,
                     auctionManager,
@@ -143,9 +143,9 @@ public final class ServerLauncher {
         // Nối AccountHandler và ProductCatalogHandler (dùng chung productStore + callback lưu + inAuctionChecker)
         AccountHandler accountHandler = new AccountHandler(accountService);
         ProductCatalogHandler productCatalogHandler = new ProductCatalogHandler(
-                productStore, saveSnapshotAction, inAuctionChecker);
+                productStore, saveSnapshotAction, inAuctionChecker, snapshotLock);
 
-        // Khởi tạo cổng mạng Socket với đủ 5 thành phần đã ghép thống nhất (tích hợp Job 2)
+        // Khởi tạo cổng mạng Socket với đủ 5 thành phần đã ghép thống nhất.
         ServerNetwork serverNetwork = new ServerNetwork(
                 port,
                 auctionManager,
@@ -196,7 +196,7 @@ public final class ServerLauncher {
         };
     }
 
-    // Ghi đồng bộ một bản snapshot đầy đủ gồm cả 3 miền dữ liệu (users, products, auctions) xuống file
+    // Ghi đồng bộ một bản snapshot đầy đủ gồm cả 3 miền dữ liệu (users, products, auctions) xuống SQLite
     private static void persistUnifiedSnapshot(
             Object snapshotLock,
             StorageRepository storageRepository,
@@ -206,20 +206,22 @@ public final class ServerLauncher {
             AuctionManager auctionManager) {
         synchronized (snapshotLock) {
             try {
-                for (Auction auction : auctionManager.getAllAuctions().values()) {
+                // Đảm bảo mọi sản phẩm gắn với phiên đang tồn tại đều có trong productStore trước khi lưu SQLite.
+                Map<String, Auction> auctions = auctionManager.getAllAuctions();
+                for (Auction auction : auctions.values()) {
                     if (auction != null && auction.getProduct() != null) {
                         productStore.putIfAbsent(auction.getProduct().getId(), auction.getProduct());
                     }
                 }
-                // Tạo bản chụp an toàn từ trạng thái hiện tại của cả 3 thành phần rồi ghi nguyên tử xuống đĩa
+                // Tạo bản chụp an toàn từ trạng thái hiện tại của cả 3 thành phần rồi ghi nguyên tử xuống đĩa.
                 AuctionDataSnapshot snapshot = new AuctionDataSnapshot(
                         accountService.getAllUsers(),
                         productStore,
-                        auctionManager.getAllAuctions());
+                        auctions);
                 storageRepository.save(snapshotPath, snapshot);
                 LOGGER.log(System.Logger.Level.DEBUG, "Đã lưu snapshot tổng hợp tại: " + snapshotPath);
-            } catch (IOException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu snapshot: " + e.getMessage(), e);
+            } catch (IOException exception) {
+                throw new UncheckedIOException("Không thể lưu dữ liệu hệ thống.", exception);
             }
         }
     }
@@ -227,17 +229,14 @@ public final class ServerLauncher {
     // Khôi phục sản phẩm, phiên đấu giá và đồng bộ danh tính người dùng từ file snapshot;
     // nếu chưa có file snapshot hợp lệ và seedDemo=true thì tạo dữ liệu demo ban đầu
     private static void restoreSnapshotOrSeed(
-            StorageRepository storageRepository,
-            String snapshotPath,
+            AuctionDataSnapshot snapshot,
             AccountService accountService,
             ConcurrentMap<String, Product> productStore,
             AuctionManager auctionManager,
             boolean seedDemo) {
-        // Đồng bộ trước toàn bộ tài khoản (đã nạp trong AccountService) sang AuctionManager để giữ tương thích
-        accountService.getAllUsers().values().forEach(auctionManager::registerUser);
+        Map<String, User> users = accountService.getAllUsers();
+        users.values().forEach(auctionManager::registerUser);
 
-        // Đọc file snapshot an toàn; nếu file trống, chưa tồn tại hoặc hỏng sẽ nhận về null mà không làm sập server
-        AuctionDataSnapshot snapshot = loadSnapshotSafely(storageRepository, snapshotPath);
         if (snapshot == null) {
             if (seedDemo) {
                 seedDemoAuction(accountService, productStore, auctionManager);
@@ -245,60 +244,74 @@ public final class ServerLauncher {
             return;
         }
 
-        // Bước 1: Khôi phục toàn bộ kho sản phẩm từ snapshot vào productStore
-        if (snapshot.getProducts() != null) {
-            snapshot.getProducts().forEach((productId, product) -> {
-                if (productId != null && product != null) {
-                    productStore.put(productId, product);
-                }
-            });
-        }
+        restoreProductCatalog(snapshot, users, productStore);
 
-        // Bước 2: Tương thích ngược với file snapshot cũ — nếu sản phẩm từng nằm trong Seller nhưng chưa có
-        // ở productStore thì bổ sung vào productStore; ngược lại gắn lại vào danh sách của Seller sở hữu
-        for (User user : accountService.getAllUsers().values()) {
-            if (user instanceof Seller seller) {
-                for (Product ownedProduct : seller.getProducts()) {
-                    if (ownedProduct != null && ownedProduct.getId() != null) {
-                        productStore.putIfAbsent(ownedProduct.getId(), ownedProduct);
-                    }
-                }
-            }
-        }
-        for (Product product : productStore.values()) {
-            accountService.findById(product.getSellerId()).ifPresent(owner -> {
-                if (owner instanceof Seller seller && !seller.ownsProduct(product.getId())) {
-                    seller.addProduct(product);
-                }
-            });
-        }
-
-        // Bước 3: Khôi phục toàn bộ các phiên đấu giá vào AuctionManager để tự lập lại lịch đóng phiên (deadline)
-        // (phiên còn hạn sẽ tiếp tục nhận giá; phiên đã quá hạn trong lúc tắt server sẽ tự chuyển FINISHED)
         int restoredAuctions = 0;
-        if (snapshot.getAuctions() != null) {
-            for (Auction auction : snapshot.getAuctions().values()) {
-                if (auction == null) {
-                    continue;
-                }
-                try {
-                    auctionManager.createAuction(auction);
-                    restoredAuctions++;
-                } catch (RuntimeException exception) {
-                    LOGGER.log(
-                            System.Logger.Level.WARNING,
-                            "Bỏ qua phiên đấu giá không thể khôi phục (" + auction.getAuctionId() + "): "
-                                    + exception.getMessage(),
-                            exception);
-                }
+        for (Auction auction : snapshot.getAuctions().values()) {
+            if (auction == null) {
+                continue;
+            }
+            try {
+                auctionManager.createAuction(auction);
+                restoredAuctions++;
+            } catch (RuntimeException exception) {
+                LOGGER.log(
+                        System.Logger.Level.WARNING,
+                        "Bỏ qua phiên đấu giá không thể khôi phục (" + auction.getAuctionId() + "): "
+                                + exception.getMessage(),
+                        exception);
             }
         }
 
         LOGGER.log(
                 System.Logger.Level.INFO,
-                "Đã khôi phục snapshot từ " + snapshotPath + " (users=" + accountService.getAllUsers().size()
-                        + ", products=" + productStore.size()
+                "Đã khôi phục snapshot (users=" + users.size() + ", products=" + productStore.size()
                         + ", auctions=" + restoredAuctions + ").");
+    }
+
+    private static void restoreProductCatalog(
+            AuctionDataSnapshot snapshot, Map<String, User> users, Map<String, Product> productStore) {
+        snapshot.getProducts().forEach((productId, product) -> {
+            if (productId != null && product != null) {
+                productStore.put(productId, product);
+            }
+        });
+
+        if (!snapshot.hasCompleteProductCatalog()) {
+            for (User user : users.values()) {
+                if (user instanceof Seller seller) {
+                    for (Product product : seller.getProducts()) {
+                        restoreMissingProduct(productStore, product);
+                    }
+                }
+            }
+            for (Auction auction : snapshot.getAuctions().values()) {
+                if (auction != null) {
+                    restoreMissingProduct(productStore, auction.getProduct());
+                }
+            }
+        }
+
+        for (User user : users.values()) {
+            if (user instanceof Seller seller) {
+                for (Product product : seller.getProducts()) {
+                    if (product != null && product.getId() != null && productStore.get(product.getId()) != product) {
+                        seller.removeProduct(product.getId());
+                    }
+                }
+            }
+        }
+        for (Product product : productStore.values()) {
+            if (users.get(product.getSellerId()) instanceof Seller seller && !seller.ownsProduct(product.getId())) {
+                seller.addProduct(product);
+            }
+        }
+    }
+
+    private static void restoreMissingProduct(Map<String, Product> productStore, Product product) {
+        if (product != null && product.getId() != null) {
+            productStore.putIfAbsent(product.getId(), product);
+        }
     }
 
     // Đọc file snapshot với cơ chế phòng thủ trước mọi lỗi file rỗng, file hỏng hoặc sai kiểu dữ liệu
@@ -425,7 +438,11 @@ public final class ServerLauncher {
             auctionManager.removeObserver(persistenceObserver);
             serverNetwork.close();
             auctionManager.close();
-            saveSnapshotAction.run();
+            try {
+                saveSnapshot();
+            } catch (UncheckedIOException exception) {
+                LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu snapshot khi dừng server.", exception);
+            }
         }
     }
 }

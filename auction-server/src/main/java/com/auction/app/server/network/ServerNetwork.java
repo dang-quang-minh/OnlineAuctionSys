@@ -5,6 +5,7 @@ import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.exception.AuctionClosedException;
 import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.Auction;
@@ -121,11 +122,13 @@ public final class ServerNetwork implements AutoCloseable {
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
 
+        // Đăng ký bảng điều phối (route) cho từng loại thông điệp từ Client.
+        // Các lệnh quản lý tài khoản (LOGIN, REGISTER, USER_LIST, USER_LOCK, USER_UNLOCK) đi qua AccountHandler.
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
+        dispatcher.register(NetworkMessage.USER_LIST, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_LIST, accountHandler::handle);
         dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
         dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
@@ -185,8 +188,7 @@ public final class ServerNetwork implements AutoCloseable {
                         productCatalogHandler,
                         this::removeClient,
                         this::addClient,
-                        accountService
-                        );
+                        accountService);
                 clientExecutor.execute(handler);
             } catch (IOException exception) {
                 if (running) {
@@ -266,7 +268,7 @@ public final class ServerNetwork implements AutoCloseable {
             auctionManager.cancelAuction(auctionId);
             return new NetworkMessage(
                     NetworkMessage.AUCTION_CANCEL_RESULT,
-                    new com.auction.app.common.dto.ProductResultDTO(
+                    new ProductResultDTO(
                             auctionId, true, "Đã hủy phiên " + auctionId + " thành công."));
         } catch (Exception e) {
             return error("Không thể hủy phiên: " + e.getMessage());

@@ -8,16 +8,24 @@ import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.dto.UserSummaryDTO;
 import com.auction.app.common.model.AuctionStatus;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,14 +42,13 @@ class ClientSessionTest {
         try (ServerSocket server = new ServerSocket(0)) {
             Thread serverThread = new Thread(() -> {
                 try (Socket socket = server.accept()) {
-                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
-                    output.flush();
-                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
-                    NetworkMessage request = (NetworkMessage) input.readObject();
+                    BufferedWriter output = writerOf(socket);
+                    BufferedReader input = readerOf(socket);
+                    NetworkMessage request = NetworkMessageJsonCodec.readMessage(input);
                     assertEquals(NetworkMessage.CREATE_AUCTION, request.getType());
-                    output.writeObject(new NetworkMessage(NetworkMessage.CREATE_AUCTION_RESULT,
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.CREATE_AUCTION_RESULT,
                             new ProductResultDTO("auction-1", true, "created")));
-                    output.flush();
                 } catch (Exception exception) {
                     throw new IllegalStateException(exception);
                 }
@@ -125,6 +132,7 @@ class ClientSessionTest {
                 session.disconnect();
                 System.clearProperty("auction.server.host");
                 System.clearProperty("auction.server.port");
+                serverThread.join(2000);
             }
         }
     }
@@ -136,19 +144,16 @@ class ClientSessionTest {
             Thread serverThread = new Thread(() -> {
                 serverReady.countDown();
                 try (Socket socket = server.accept()) {
-                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
-                    output.flush();
-                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
-                    input.readObject();
-                    output.writeObject(new NetworkMessage(
+                    BufferedWriter output = writerOf(socket);
+                    BufferedReader input = readerOf(socket);
+                    NetworkMessageJsonCodec.readMessage(input);
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                             NetworkMessage.LOGIN_RESULT,
                             new LoginResultDTO(true, "ok", "BID-1001", "BIDDER")));
-                    output.flush();
-                    input.readObject();
-                    output.writeObject(new NetworkMessage(
+                    NetworkMessageJsonCodec.readMessage(input);
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                             NetworkMessage.LOGIN_RESULT,
                             new LoginResultDTO(false, "bad credentials", null, null)));
-                    output.flush();
                 } catch (Exception exception) {
                     throw new IllegalStateException(exception);
                 }
@@ -200,25 +205,24 @@ class ClientSessionTest {
             Thread serverThread = new Thread(() -> {
                 serverReady.countDown();
                 try (Socket socket = server.accept()) {
-                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
-                    output.flush();
-                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
-                    input.readObject();
-                    output.writeObject(new NetworkMessage(
+                    BufferedWriter output = writerOf(socket);
+                    BufferedReader input = readerOf(socket);
+                    NetworkMessageJsonCodec.readMessage(input);
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                             NetworkMessage.AUCTION_ENDED,
                             new AuctionEndDTO("auc-event", null, 0, Instant.now())));
-                    output.writeObject(new NetworkMessage(
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                             NetworkMessage.NEW_BID,
                             new BidDTO("bid-1", "auc-event", "bidder-1", 150, Instant.now())));
-                    output.writeObject(new NetworkMessage(
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.AUCTION_LIST, "REFRESH"));
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                             NetworkMessage.CREATE_AUCTION_RESULT,
                             new ProductResultDTO("auction-1", true, "created")));
-                    output.flush();
 
-                    input.readObject();
-                    output.writeObject(new NetworkMessage(
+                    NetworkMessageJsonCodec.readMessage(input);
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                             NetworkMessage.ERROR, "detail failed"));
-                    output.flush();
                 } catch (Exception exception) {
                     throw new IllegalStateException(exception);
                 }
@@ -231,6 +235,7 @@ class ClientSessionTest {
                     Integer.toString(server.getLocalPort()));
             CountDownLatch auctionEndReceived = new CountDownLatch(1);
             CountDownLatch bidReceived = new CountDownLatch(1);
+            CountDownLatch refreshReceived = new CountDownLatch(1);
             CountDownLatch createResponse = new CountDownLatch(1);
             CountDownLatch detailError = new CountDownLatch(1);
             AtomicReference<ProductResultDTO> created = new AtomicReference<>();
@@ -238,6 +243,7 @@ class ClientSessionTest {
             ClientSession session = ClientSession.getInstance();
             session.setAuctionEndConsumer(result -> auctionEndReceived.countDown());
             session.setBidConsumer(result -> bidReceived.countDown());
+            session.setAuctionRefreshConsumer(refreshReceived::countDown);
             try {
                 session.createAuction(
                         new CreateAuctionRequestDTO("product-1", 10),
@@ -248,6 +254,7 @@ class ClientSessionTest {
                         error::set);
                 assertTrue(auctionEndReceived.await(2, TimeUnit.SECONDS));
                 assertTrue(bidReceived.await(2, TimeUnit.SECONDS));
+                assertTrue(refreshReceived.await(2, TimeUnit.SECONDS));
                 assertTrue(createResponse.await(2, TimeUnit.SECONDS));
                 assertEquals(new ProductResultDTO("auction-1", true, "created"), created.get());
 
@@ -270,19 +277,79 @@ class ClientSessionTest {
         }
     }
 
+    // Kiểm tra broadcast AUCTION_LIST("REFRESH") gọi đúng callback làm mới mà không làm mất phiên đăng nhập,
+    // đồng thời phiên vẫn tiếp tục gửi nhận USER_LIST / USER_LIST_RESULT bình thường qua JSON.
+    @Test
+    void auctionListRefreshBroadcastKeepsSessionAliveAndNotifiesListener() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            CountDownLatch serverReady = new CountDownLatch(1);
+            Thread serverThread = new Thread(() -> {
+                serverReady.countDown();
+                try (Socket socket = server.accept()) {
+                    BufferedWriter output = writerOf(socket);
+                    BufferedReader input = readerOf(socket);
+                    NetworkMessageJsonCodec.readMessage(input);
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.LOGIN_RESULT,
+                            new LoginResultDTO(true, "ok", "BID-2001", "BIDDER")));
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.AUCTION_LIST, "REFRESH"));
+                    NetworkMessage request = NetworkMessageJsonCodec.readMessage(input);
+                    assertEquals(NetworkMessage.USER_LIST, request.getType());
+                    ArrayList<UserSummaryDTO> users = new ArrayList<>(List.of(
+                            new UserSummaryDTO("admin-001", "admin", "admin@auction.com", "ADMIN", true)));
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.USER_LIST_RESULT, users));
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            serverThread.start();
+            assertTrue(serverReady.await(2, TimeUnit.SECONDS));
+
+            System.setProperty("auction.server.host", "localhost");
+            System.setProperty("auction.server.port", Integer.toString(server.getLocalPort()));
+            CountDownLatch loginDone = new CountDownLatch(1);
+            CountDownLatch refreshDone = new CountDownLatch(1);
+            CountDownLatch usersDone = new CountDownLatch(1);
+            AtomicReference<List<UserSummaryDTO>> receivedUsers = new AtomicReference<>();
+            ClientSession session = ClientSession.getInstance();
+            session.setAuctionRefreshConsumer(refreshDone::countDown);
+            try {
+                session.login("bidder_x", "pass123", res -> loginDone.countDown(), err -> {
+                });
+                assertTrue(loginDone.await(2, TimeUnit.SECONDS));
+                assertTrue(refreshDone.await(2, TimeUnit.SECONDS));
+                assertEquals("BID-2001", session.getCurrentUserId());
+                assertEquals("BIDDER", session.getCurrentUserRole());
+
+                session.requestUsers(users -> {
+                    receivedUsers.set(users);
+                    usersDone.countDown();
+                }, err -> usersDone.countDown());
+                assertTrue(usersDone.await(2, TimeUnit.SECONDS));
+                assertEquals(1, receivedUsers.get().size());
+                assertEquals("admin", receivedUsers.get().get(0).username());
+            } finally {
+                session.disconnect();
+                System.clearProperty("auction.server.host");
+                System.clearProperty("auction.server.port");
+                serverThread.join(2000);
+            }
+        }
+    }
+
     @Test
     void disconnectFailsAndClearsAllPendingRequests() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
             CountDownLatch requestsReceived = new CountDownLatch(1);
             Thread serverThread = new Thread(() -> {
                 try (Socket socket = server.accept()) {
-                    ObjectOutputStream output = new ObjectOutputStream(socket.getOutputStream());
-                    output.flush();
-                    ObjectInputStream input = new ObjectInputStream(socket.getInputStream());
-                    input.readObject();
-                    input.readObject();
+                    BufferedReader input = readerOf(socket);
+                    NetworkMessageJsonCodec.readMessage(input);
+                    NetworkMessageJsonCodec.readMessage(input);
                     requestsReceived.countDown();
-                    input.readObject();
+                    NetworkMessageJsonCodec.readMessage(input);
                 } catch (Exception ignored) {
                     // Closing the client socket ends the pending read.
                 }
@@ -352,6 +419,7 @@ class ClientSessionTest {
                 session.disconnect();
                 System.clearProperty("auction.server.host");
                 System.clearProperty("auction.server.port");
+                serverThread.join(2000);
             }
         }
     }
@@ -361,17 +429,13 @@ class ClientSessionTest {
             CountDownLatch serverReady) {
         serverReady.countDown();
         try (Socket socket = server.accept()) {
-            ObjectOutputStream output =
-                    new ObjectOutputStream(socket.getOutputStream());
-            output.flush();
-            ObjectInputStream input =
-                    new ObjectInputStream(socket.getInputStream());
-            NetworkMessage request = (NetworkMessage) input.readObject();
+            BufferedWriter output = writerOf(socket);
+            BufferedReader input = readerOf(socket);
+            NetworkMessage request = NetworkMessageJsonCodec.readMessage(input);
             assertEquals(NetworkMessage.REGISTER, request.getType());
             assertTrue(request.getPayload() instanceof RegisterRequestDTO);
-            output.writeObject(new NetworkMessage(
+            NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                     NetworkMessage.REGISTER_RESULT, new RegisterResultDTO(true, "registered")));
-            output.flush();
         } catch (Exception exception) {
             throw new IllegalStateException(exception);
         }
@@ -382,17 +446,13 @@ class ClientSessionTest {
             CountDownLatch serverReady) {
         serverReady.countDown();
         try (Socket socket = server.accept()) {
-            ObjectOutputStream output =
-                    new ObjectOutputStream(socket.getOutputStream());
-            output.flush();
-            ObjectInputStream input =
-                    new ObjectInputStream(socket.getInputStream());
-            NetworkMessage request = (NetworkMessage) input.readObject();
+            BufferedWriter output = writerOf(socket);
+            BufferedReader input = readerOf(socket);
+            NetworkMessage request = NetworkMessageJsonCodec.readMessage(input);
             assertEquals(NetworkMessage.LOGIN, request.getType());
             assertTrue(request.getPayload() instanceof LoginDTO);
-            output.writeObject(new NetworkMessage(
+            NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                     NetworkMessage.LOGIN_RESULT, new LoginResultDTO(true, "ok")));
-            output.flush();
         } catch (Exception exception) {
             throw new IllegalStateException(exception);
         }
@@ -403,23 +463,28 @@ class ClientSessionTest {
             CountDownLatch serverReady) {
         serverReady.countDown();
         try (Socket socket = server.accept()) {
-            ObjectOutputStream output =
-                    new ObjectOutputStream(socket.getOutputStream());
-            output.flush();
-            ObjectInputStream input =
-                    new ObjectInputStream(socket.getInputStream());
-            NetworkMessage request = (NetworkMessage) input.readObject();
+            BufferedWriter output = writerOf(socket);
+            BufferedReader input = readerOf(socket);
+            NetworkMessage request = NetworkMessageJsonCodec.readMessage(input);
             assertEquals(NetworkMessage.AUCTION_DETAIL, request.getType());
             AuctionDTO auction = new AuctionDTO("auc-1", "Product A", 1000.0,
                     AuctionStatus.RUNNING, Instant.now(), "B0001");
             ProductDetailDTO product = new ProductDetailDTO(
                     "p1", "s1", "ART", "Product A", 1000.0, "Artist", null, null);
             AuctionDetailDTO detail = new AuctionDetailDTO(auction, product, "seller-1");
-            output.writeObject(new NetworkMessage(
+            NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                     NetworkMessage.AUCTION_DETAIL_RESULT, detail));
-            output.flush();
         } catch (Exception exception) {
             throw new IllegalStateException(exception);
         }
+    }
+
+    // Tạo luồng ghi/đọc văn bản UTF-8 dùng chung cho server giả lập giao thức JSON theo dòng trong test.
+    private static BufferedWriter writerOf(Socket socket) throws IOException {
+        return new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+    }
+
+    private static BufferedReader readerOf(Socket socket) throws IOException {
+        return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
     }
 }

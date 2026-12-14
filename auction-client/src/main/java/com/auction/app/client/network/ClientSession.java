@@ -21,7 +21,6 @@ import com.auction.app.common.dto.UserSummaryDTO;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -44,12 +43,13 @@ public final class ClientSession {
     private volatile Consumer<BidDTO> bidConsumer;
     private volatile Consumer<BidDTO> bidResultConsumer;
     private volatile Consumer<AuctionEndDTO> auctionEndConsumer;
+    private volatile Runnable auctionRefreshConsumer;
     private volatile Consumer<List<ProductDetailDTO>> productListConsumer;
     private volatile Consumer<ProductResultDTO> productResultConsumer;
     private volatile Consumer<ProductResultDTO> createAuctionConsumer;
+    private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<RegisterResultDTO> adminActionConsumer;
     private volatile Consumer<PaymentResultDTO> onPaymentSuccess;
-    private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<String> onPaymentError;
 
     private volatile String currentUserId;
@@ -163,6 +163,11 @@ public final class ClientSession {
         auctionEndConsumer = consumer;
     }
 
+    // Đăng ký callback khi server phát broadcast AUCTION_LIST("REFRESH") (tạo/hủy/gia hạn phiên).
+    public void setAuctionRefreshConsumer(Runnable consumer) {
+        auctionRefreshConsumer = consumer;
+    }
+
     public void disconnect() {
         network.disconnect();
         failAllPending("Kết nối tới máy chủ đã bị đóng.");
@@ -205,7 +210,15 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.AUCTION_LIST -> {
-                if (message.getPayload() instanceof ArrayList<?> values) {
+                // Broadcast "REFRESH" là sự kiện đẩy từ server: chỉ gọi callback làm mới UI,
+                // tuyệt đối không hoàn tất hay hủy các request đang chờ trong pendingRequests.
+                if (message.getPayload() instanceof String signal && "REFRESH".equals(signal)) {
+                    Runnable consumer = auctionRefreshConsumer;
+                    if (consumer != null) {
+                        consumer.run();
+                    }
+                } else if (message.getPayload() instanceof List<?> values) {
+                    // Phản hồi danh sách phiên đấu giá cho yêu cầu AUCTION_LIST("REQUEST").
                     completePending(NetworkMessage.AUCTION_LIST);
                     List<AuctionDTO> auctions = values.stream()
                             .filter(AuctionDTO.class::isInstance)
@@ -295,6 +308,23 @@ public final class ClientSession {
                     failPending(NetworkMessage.CREATE_AUCTION_RESULT, "Phản hồi tạo phiên đấu giá không hợp lệ.");
                 }
             }
+            // Nhận danh sách tài khoản tóm tắt (UserSummaryDTO) cho màn hình quản trị của Admin.
+            case NetworkMessage.USER_LIST_RESULT -> {
+                if (message.getPayload() instanceof List<?> values) {
+                    completePending(NetworkMessage.USER_LIST_RESULT);
+                    List<UserSummaryDTO> users = values.stream()
+                            .filter(UserSummaryDTO.class::isInstance)
+                            .map(UserSummaryDTO.class::cast)
+                            .toList();
+                    Consumer<List<UserSummaryDTO>> consumer = userListConsumer;
+                    userListConsumer = null;
+                    if (consumer != null) {
+                        consumer.accept(users);
+                    }
+                } else {
+                    failPending(NetworkMessage.USER_LIST_RESULT, "Phản hồi danh sách tài khoản không hợp lệ.");
+                }
+            }
             case NetworkMessage.USER_LOCK_RESULT, NetworkMessage.USER_UNLOCK_RESULT -> {
                 if (message.getPayload() instanceof RegisterResultDTO result) {
                     completePending(message.getType());
@@ -322,22 +352,6 @@ public final class ClientSession {
                         onPaymentSuccess = null;
                         onPaymentError = null;
                     }
-                }
-            }
-            case NetworkMessage.USER_LIST_RESULT -> {
-                if (message.getPayload() instanceof List<?> values) {
-                    completePending(NetworkMessage.USER_LIST_RESULT);
-                    List<UserSummaryDTO> users = values.stream()
-                            .filter(UserSummaryDTO.class::isInstance)
-                            .map(UserSummaryDTO.class::cast)
-                            .toList();
-                    Consumer<List<UserSummaryDTO>> consumer = userListConsumer;
-                    userListConsumer = null;
-                    if (consumer != null) {
-                        consumer.accept(users);
-                    }
-                } else {
-                    failPending(NetworkMessage.USER_LIST_RESULT, "Phản hồi danh sách tài khoản không hợp lệ.");
                 }
             }
             default -> handleError("Server trả về message không được hỗ trợ.");
@@ -469,6 +483,9 @@ public final class ClientSession {
         if (responseTypes.contains(NetworkMessage.CREATE_AUCTION_RESULT)) {
             createAuctionConsumer = null;
         }
+        if (responseTypes.contains(NetworkMessage.USER_LIST_RESULT)) {
+            userListConsumer = null;
+        }
         if (responseTypes.contains(NetworkMessage.USER_LOCK_RESULT)
                 || responseTypes.contains(NetworkMessage.USER_UNLOCK_RESULT)) {
             adminActionConsumer = null;
@@ -477,11 +494,9 @@ public final class ClientSession {
             onPaymentSuccess = null;
             onPaymentError = null;
         }
-        if (responseTypes.contains(NetworkMessage.USER_LIST_RESULT)) {
-            userListConsumer = null;
-        }
     }
 
+    // Xóa toàn bộ callback và thông tin định danh phiên khi ngắt kết nối hoặc lỗi nghiêm trọng.
     private void clearAllCallbacks() {
         loginConsumer = null;
         registerConsumer = null;
@@ -490,9 +505,11 @@ public final class ClientSession {
         bidConsumer = null;
         bidResultConsumer = null;
         auctionEndConsumer = null;
+        auctionRefreshConsumer = null;
         productListConsumer = null;
         productResultConsumer = null;
         createAuctionConsumer = null;
+        userListConsumer = null;
         adminActionConsumer = null;
         onPaymentSuccess = null;
         onPaymentError = null;
@@ -500,7 +517,6 @@ public final class ClientSession {
         currentUserId = null;
         currentUserRole = null;
         currentUsername = null;
-        userListConsumer = null;
     }
 
     private record PendingRequest(
@@ -584,6 +600,26 @@ public final class ClientSession {
                 onError);
     }
 
+    // Gửi yêu cầu lấy toàn bộ danh sách tài khoản (chỉ dành cho Admin).
+    public void requestUsers(
+            Consumer<List<UserSummaryDTO>> resultConsumer,
+            Consumer<String> errorConsumer) throws IOException {
+        requestUsers("REQUEST", resultConsumer, errorConsumer);
+    }
+
+    // Gửi yêu cầu tìm kiếm/lọc danh sách tài khoản theo từ khóa (chuỗi rỗng gửi "REQUEST" để lấy tất cả).
+    public void requestUsers(
+            String query,
+            Consumer<List<UserSummaryDTO>> resultConsumer,
+            Consumer<String> errorConsumer) throws IOException {
+        this.userListConsumer = resultConsumer;
+        String payload = query == null || query.isBlank() ? "REQUEST" : query.trim();
+        sendRequest(
+                new NetworkMessage(NetworkMessage.USER_LIST, payload),
+                NetworkMessage.USER_LIST_RESULT,
+                errorConsumer);
+    }
+
     public void lockUser(
             String username,
             Consumer<RegisterResultDTO> onSuccess,
@@ -614,17 +650,6 @@ public final class ClientSession {
         sendRequest(
                 new NetworkMessage(NetworkMessage.AUCTION_CANCEL, auctionId),
                 NetworkMessage.AUCTION_CANCEL_RESULT,
-                onError);
-    }
-
-    public void requestUsers(
-            String keyword,
-            Consumer<List<UserSummaryDTO>> onSuccess,
-            Consumer<String> onError) throws IOException {
-        this.userListConsumer = onSuccess;
-        sendRequest(
-                new NetworkMessage(NetworkMessage.USER_LIST, keyword == null ? "" : keyword),
-                NetworkMessage.USER_LIST_RESULT,
                 onError);
     }
 }
