@@ -50,7 +50,6 @@ public final class ClientSession {
     private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<RegisterResultDTO> adminActionConsumer;
     private volatile Consumer<PaymentResultDTO> onPaymentSuccess;
-    private volatile Consumer<List<UserSummaryDTO>> userListConsumer;
     private volatile Consumer<String> onPaymentError;
 
     private volatile String currentUserId;
@@ -348,22 +347,6 @@ public final class ClientSession {
                         onPaymentSuccess = null;
                         onPaymentError = null;
                     }
-                }
-            }
-            case NetworkMessage.USER_LIST_RESULT -> {
-                if (message.getPayload() instanceof List<?> values) {
-                    completePending(NetworkMessage.USER_LIST_RESULT);
-                    List<UserSummaryDTO> users = values.stream()
-                            .filter(UserSummaryDTO.class::isInstance)
-                            .map(UserSummaryDTO.class::cast)
-                            .toList();
-                    Consumer<List<UserSummaryDTO>> consumer = userListConsumer;
-                    userListConsumer = null;
-                    if (consumer != null) {
-                        consumer.accept(users);
-                    }
-                } else {
-                    failPending(NetworkMessage.USER_LIST_RESULT, "Phản hồi danh sách tài khoản không hợp lệ.");
                 }
             }
             default -> handleError("Server trả về message không được hỗ trợ.");
