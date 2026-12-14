@@ -277,6 +277,8 @@ class ClientSessionTest {
         }
     }
 
+    // Kiểm tra broadcast AUCTION_LIST("REFRESH") gọi đúng callback làm mới mà không làm mất phiên đăng nhập,
+    // đồng thời phiên vẫn tiếp tục gửi nhận USER_LIST / USER_LIST_RESULT bình thường qua JSON.
     @Test
     void auctionListRefreshBroadcastKeepsSessionAliveAndNotifiesListener() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -477,6 +479,7 @@ class ClientSessionTest {
         }
     }
 
+    // Tạo luồng ghi/đọc văn bản UTF-8 dùng chung cho server giả lập giao thức JSON theo dòng trong test.
     private static BufferedWriter writerOf(Socket socket) throws IOException {
         return new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
     }

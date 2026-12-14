@@ -163,6 +163,7 @@ public final class ClientSession {
         auctionEndConsumer = consumer;
     }
 
+    // Đăng ký callback khi server phát broadcast AUCTION_LIST("REFRESH") (tạo/hủy/gia hạn phiên).
     public void setAuctionRefreshConsumer(Runnable consumer) {
         auctionRefreshConsumer = consumer;
     }
@@ -209,12 +210,15 @@ public final class ClientSession {
                 }
             }
             case NetworkMessage.AUCTION_LIST -> {
+                // Broadcast "REFRESH" là sự kiện đẩy từ server: chỉ gọi callback làm mới UI,
+                // tuyệt đối không hoàn tất hay hủy các request đang chờ trong pendingRequests.
                 if (message.getPayload() instanceof String signal && "REFRESH".equals(signal)) {
                     Runnable consumer = auctionRefreshConsumer;
                     if (consumer != null) {
                         consumer.run();
                     }
                 } else if (message.getPayload() instanceof List<?> values) {
+                    // Phản hồi danh sách phiên đấu giá cho yêu cầu AUCTION_LIST("REQUEST").
                     completePending(NetworkMessage.AUCTION_LIST);
                     List<AuctionDTO> auctions = values.stream()
                             .filter(AuctionDTO.class::isInstance)
@@ -304,6 +308,7 @@ public final class ClientSession {
                     failPending(NetworkMessage.CREATE_AUCTION_RESULT, "Phản hồi tạo phiên đấu giá không hợp lệ.");
                 }
             }
+            // Nhận danh sách tài khoản tóm tắt (UserSummaryDTO) cho màn hình quản trị của Admin.
             case NetworkMessage.USER_LIST_RESULT -> {
                 if (message.getPayload() instanceof List<?> values) {
                     completePending(NetworkMessage.USER_LIST_RESULT);
@@ -489,11 +494,9 @@ public final class ClientSession {
             onPaymentSuccess = null;
             onPaymentError = null;
         }
-        if (responseTypes.contains(NetworkMessage.USER_LIST_RESULT)) {
-            userListConsumer = null;
-        }
     }
 
+    // Xóa toàn bộ callback và thông tin định danh phiên khi ngắt kết nối hoặc lỗi nghiêm trọng.
     private void clearAllCallbacks() {
         loginConsumer = null;
         registerConsumer = null;
@@ -514,7 +517,6 @@ public final class ClientSession {
         currentUserId = null;
         currentUserRole = null;
         currentUsername = null;
-        userListConsumer = null;
     }
 
     private record PendingRequest(
@@ -598,12 +600,14 @@ public final class ClientSession {
                 onError);
     }
 
+    // Gửi yêu cầu lấy toàn bộ danh sách tài khoản (chỉ dành cho Admin).
     public void requestUsers(
             Consumer<List<UserSummaryDTO>> resultConsumer,
             Consumer<String> errorConsumer) throws IOException {
         requestUsers("REQUEST", resultConsumer, errorConsumer);
     }
 
+    // Gửi yêu cầu tìm kiếm/lọc danh sách tài khoản theo từ khóa (chuỗi rỗng gửi "REQUEST" để lấy tất cả).
     public void requestUsers(
             String query,
             Consumer<List<UserSummaryDTO>> resultConsumer,

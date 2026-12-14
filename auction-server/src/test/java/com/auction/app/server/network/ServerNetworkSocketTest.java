@@ -60,6 +60,8 @@ class ServerNetworkSocketTest {
         }
     }
 
+    // Kiểm tra khi một client gửi dòng JSON sai cú pháp, server chỉ trả ERROR cho client đó
+    // và không làm ảnh hưởng hay ngắt kết nối của các client khác.
     @Test
     void malformedJsonLineReturnsErrorWithoutAffectingOtherClients() throws Exception {
         try (ServerNetwork server = new ServerNetwork(0)) {

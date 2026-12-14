@@ -53,6 +53,7 @@ public class ClientNetwork {
         try {
             newSocket.connect(new InetSocketAddress(host, port));
 
+            // Mở cặp luồng văn bản UTF-8 để trao đổi JSON theo từng dòng (thay thế Object Streams).
             BufferedWriter newOutput = new BufferedWriter(
                     new OutputStreamWriter(newSocket.getOutputStream(), StandardCharsets.UTF_8));
             BufferedReader newInput = new BufferedReader(
@@ -64,6 +65,7 @@ public class ClientNetwork {
             this.input = newInput;
             this.running = true;
 
+            // Khởi chạy luồng nền daemon đọc liên tục các dòng JSON từ Server.
             this.listenerThread = new Thread(this::listenLoop, "Client-Network-Listener");
             this.listenerThread.setDaemon(true);
             this.listenerThread.start();
@@ -102,12 +104,14 @@ public class ClientNetwork {
 
         while (isCurrentInput(currentInput)) {
             try {
+                // Đọc một dòng JSON và giải mã thành NetworkMessage; null nghĩa là Server đã đóng kết nối (EOF).
                 NetworkMessage message = NetworkMessageJsonCodec.readMessage(currentInput);
                 if (message == null) {
                     handleUnexpectedDisconnect(currentInput, "Mất kết nối tới máy chủ.");
                     break;
                 }
 
+                // Chuyển gói tin hợp lệ cho listener (ClientSession) xử lý.
                 MessageListener listener = messageListener;
                 if (listener != null) {
                     listener.onMessageReceived(message);
@@ -116,6 +120,7 @@ public class ClientNetwork {
                 handleUnexpectedDisconnect(currentInput, "Mất kết nối tới máy chủ.");
                 break;
             } catch (IOException | IllegalArgumentException e) {
+                // Bắt cả lỗi I/O lẫn lỗi JSON sai định dạng để ngắt gọn và báo về tầng UI.
                 handleUnexpectedDisconnect(
                         currentInput,
                         "Lỗi đọc dữ liệu từ máy chủ: " + e.getMessage());
@@ -124,6 +129,7 @@ public class ClientNetwork {
         }
     }
 
+    // Kiểm tra luồng đọc hiện tại vẫn thuộc kết nối đang hoạt động (tránh xung đột khi reconnect).
     private synchronized boolean isCurrentInput(BufferedReader currentInput) {
         return running && input == currentInput;
     }

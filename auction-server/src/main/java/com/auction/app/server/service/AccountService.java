@@ -421,16 +421,21 @@ public class AccountService {
             return false;
         }
 
-        // Tra cứu tài khoản mục tiêu trong bộ nh
-        User target = usersById.get(targetUserId);
-        if (target == null || target.isAdmin()) {
-            return false;
+        // Đồng bộ trên persistenceLock và hoàn tác trạng thái active nếu lưu xuống SQLite thất bại.
+        synchronized (persistenceLock) {
+            User target = usersById.get(targetUserId);
+            if (target == null || target.isAdmin()) {
+                return false;
+            }
+            boolean wasActive = target.isActive();
+            target.setActive(active);
+            try {
+                persistState();
+                return true;
+            } catch (RuntimeException exception) {
+                target.setActive(wasActive);
+                throw exception;
+            }
         }
-
-        // Cập nhật trạng thái hoạt động mới cho tài khoản mục tiêu
-        target.setActive(active);
-        // Đồng bộ ngay trạng thái thay đổi xuống cơ sở dữ liệu SQLite
-        persistState();
-        return true;
     }
 }

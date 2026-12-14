@@ -5,10 +5,10 @@ import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.dto.UserSummaryDTO;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.service.AccountService;
 import java.io.UncheckedIOException;
-import com.auction.app.common.dto.UserSummaryDTO;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,30 +45,14 @@ public class AccountHandler {
         return switch (message.getType()) {
             case NetworkMessage.LOGIN -> handleLogin(message);
             case NetworkMessage.REGISTER -> handleRegister(message);
-            case NetworkMessage.USER_LOCK -> handleAccountStatus(message, false);
-            case NetworkMessage.USER_UNLOCK -> handleAccountStatus(message, true);
+            case NetworkMessage.USER_LIST -> handleListUsers(message);
+            case NetworkMessage.USER_LOCK -> handleLockUser(message, null);
+            case NetworkMessage.USER_UNLOCK -> handleUnlockUser(message, null);
             default -> new NetworkMessage(
                     NetworkMessage.ERROR, "Loại thông điệp tài khoản không hỗ trợ: " + message.getType());
         };
     }
 
-    private NetworkMessage handleAccountStatus(NetworkMessage message, boolean active) {
-        if (!(message.getPayload() instanceof String username) || username.isBlank()) {
-            return new NetworkMessage(NetworkMessage.ERROR, "Tên tài khoản không hợp lệ.");
-        }
-        String responseType = active ? NetworkMessage.USER_UNLOCK_RESULT : NetworkMessage.USER_LOCK_RESULT;
-        try {
-            boolean success = active ? accountService.unlockUser(username) : accountService.lockUser(username);
-            String action = active ? "mở khóa" : "khóa";
-            return new NetworkMessage(responseType, new RegisterResultDTO(success, success
-                    ? "Đã " + action + " tài khoản " + username + " thành công."
-                    : "Không tìm thấy tài khoản: " + username));
-        } catch (UncheckedIOException exception) {
-            LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu trạng thái tài khoản.", exception);
-            return new NetworkMessage(responseType, new RegisterResultDTO(false,
-                    "Không thể lưu trạng thái tài khoản. Vui lòng thử lại."));
-        }
-    }
     public NetworkMessage handleAdminRequest(NetworkMessage message, String adminId) {
         if (message == null) {
             return new NetworkMessage(NetworkMessage.ERROR, "Message không được để trống.");
@@ -81,8 +65,10 @@ public class AccountHandler {
         };
     }
 
+    // Xử lý yêu cầu lấy danh sách tài khoản cho Admin: chuẩn hóa từ khóa "REQUEST" về rỗng để lấy tất cả.
     private NetworkMessage handleListUsers(NetworkMessage message) {
-        String keyword = message.getPayload() instanceof String kw ? kw : "";
+        String raw = message.getPayload() instanceof String kw ? kw.trim() : "";
+        String keyword = "REQUEST".equalsIgnoreCase(raw) ? "" : raw;
         ArrayList<UserSummaryDTO> users = new ArrayList<>(
                 accountService.searchUsersForAdmin(keyword, null).stream()
                         .map(u -> new UserSummaryDTO(
@@ -95,50 +81,66 @@ public class AccountHandler {
         return new NetworkMessage(NetworkMessage.USER_LIST_RESULT, users);
     }
 
-    // Xử lý yêu cầu khóa tài khoản từ quản trị viên và trả về kết quả USER_LOCK_RESULT
+    // Xử lý yêu cầu khóa tài khoản từ quản trị viên (hỗ trợ cả userId từ UI lẫn username) và bắt lỗi lưu trữ.
     private NetworkMessage handleLockUser(NetworkMessage message, String adminId) {
         if (!(message.getPayload() instanceof String target) || target.isBlank()) {
             return new NetworkMessage(NetworkMessage.ERROR, "Thông tin tài khoản không hợp lệ.");
         }
         String trimmed = target.trim();
-        Optional<User> byId = accountService.findById(trimmed);
-        if (byId.isPresent()) {
-            boolean success = accountService.setUserActiveById(adminId, trimmed, false);
+        try {
+            // Ưu tiên tìm theo userId trước để chặn khóa tài khoản Admin; nếu không có thì thử theo username.
+            Optional<User> byId = accountService.findById(trimmed);
+            if (byId.isPresent()) {
+                boolean success = accountService.setUserActiveById(adminId, trimmed, false);
+                return new NetworkMessage(
+                        NetworkMessage.USER_LOCK_RESULT,
+                        new RegisterResultDTO(success, success
+                                ? "Đã khóa tài khoản " + byId.get().getUsername() + " thành công."
+                                : "Không thể khóa tài khoản quản trị viên."));
+            }
+            boolean success = accountService.lockUser(trimmed);
             return new NetworkMessage(
                     NetworkMessage.USER_LOCK_RESULT,
                     new RegisterResultDTO(success, success
-                            ? "Đã khóa tài khoản " + byId.get().getUsername() + " thành công."
-                            : "Không thể khóa tài khoản quản trị viên."));
+                            ? "Đã khóa tài khoản " + trimmed + " thành công."
+                            : "Không tìm thấy tài khoản: " + trimmed));
+        } catch (UncheckedIOException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu trạng thái tài khoản.", exception);
+            return new NetworkMessage(
+                    NetworkMessage.USER_LOCK_RESULT,
+                    new RegisterResultDTO(false, "Không thể lưu trạng thái tài khoản. Vui lòng thử lại."));
         }
-        boolean success = accountService.lockUser(trimmed);
-        return new NetworkMessage(
-                NetworkMessage.USER_LOCK_RESULT,
-                new RegisterResultDTO(success, success
-                        ? "Đã khóa tài khoản " + trimmed + " thành công."
-                        : "Không tìm thấy tài khoản: " + trimmed));
     }
 
-    // Xử lý yêu cầu mở khóa tài khoản từ quản trị viên và trả về kết quả USER_UNLOCK_RESULT
+    // Xử lý yêu cầu mở khóa tài khoản từ quản trị viên (hỗ trợ cả userId lẫn username) và bắt lỗi lưu trữ.
     private NetworkMessage handleUnlockUser(NetworkMessage message, String adminId) {
         if (!(message.getPayload() instanceof String target) || target.isBlank()) {
             return new NetworkMessage(NetworkMessage.ERROR, "Thông tin tài khoản không hợp lệ.");
         }
         String trimmed = target.trim();
-        Optional<User> byId = accountService.findById(trimmed);
-        if (byId.isPresent()) {
-            boolean success = accountService.setUserActiveById(adminId, trimmed, true);
+        try {
+            // Ưu tiên tìm theo userId trước; nếu không khớp ID thì mở khóa theo username.
+            Optional<User> byId = accountService.findById(trimmed);
+            if (byId.isPresent()) {
+                boolean success = accountService.setUserActiveById(adminId, trimmed, true);
+                return new NetworkMessage(
+                        NetworkMessage.USER_UNLOCK_RESULT,
+                        new RegisterResultDTO(success, success
+                                ? "Đã mở khóa tài khoản " + byId.get().getUsername() + " thành công."
+                                : "Không thể thao tác với tài khoản quản trị viên."));
+            }
+            boolean success = accountService.unlockUser(trimmed);
             return new NetworkMessage(
                     NetworkMessage.USER_UNLOCK_RESULT,
                     new RegisterResultDTO(success, success
-                            ? "Đã mở khóa tài khoản " + byId.get().getUsername() + " thành công."
-                            : "Không thể thao tác với tài khoản quản trị viên."));
+                            ? "Đã mở khóa tài khoản " + trimmed + " thành công."
+                            : "Không tìm thấy tài khoản: " + trimmed));
+        } catch (UncheckedIOException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Không thể lưu trạng thái tài khoản.", exception);
+            return new NetworkMessage(
+                    NetworkMessage.USER_UNLOCK_RESULT,
+                    new RegisterResultDTO(false, "Không thể lưu trạng thái tài khoản. Vui lòng thử lại."));
         }
-        boolean success = accountService.unlockUser(trimmed);
-        return new NetworkMessage(
-                NetworkMessage.USER_UNLOCK_RESULT,
-                new RegisterResultDTO(success, success
-                        ? "Đã mở khóa tài khoản " + trimmed + " thành công."
-                        : "Không tìm thấy tài khoản: " + trimmed));
     }
 
     // Xử lý yêu cầu đăng nhập: kiểm tra đúng kiểu LoginDTO rồi ủy quyền cho AccountService

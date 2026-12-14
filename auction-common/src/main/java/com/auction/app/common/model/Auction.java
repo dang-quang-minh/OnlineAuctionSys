@@ -65,16 +65,19 @@ public class Auction implements Serializable {
         }
     }
 
+    // Sao chép toàn bộ trạng thái khả biến (endsAt, bids, followerIds, currentPrice, status) dưới khóa
+    // để bản ghi tuần tự hóa Java nhất quán kể cả khi có luồng đặt giá/theo dõi đồng thời.
     @Serial
     private void writeObject(ObjectOutputStream out) throws IOException {
         ObjectOutputStream.PutField fields = out.putFields();
         fields.put("auctionId", auctionId);
         fields.put("product", product);
         fields.put("seller", seller);
-        fields.put("endsAt", endsAt);
         lock.lock();
         try {
+            fields.put("endsAt", endsAt);
             fields.put("bids", new ArrayList<>(bids));
+            fields.put("followerIds", new HashSet<>(followerIds));
             fields.put("currentPrice", currentPrice);
             fields.put("status", status);
         } finally {

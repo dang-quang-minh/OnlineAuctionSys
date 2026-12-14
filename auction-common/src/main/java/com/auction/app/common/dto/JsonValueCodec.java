@@ -12,17 +12,20 @@ import java.util.Map;
  */
 final class JsonValueCodec {
 
+    // Giới hạn độ sâu lồng nhau của JSON để tránh tràn ngăn xếp khi gặp gói tin độc hại.
     private static final int MAX_DEPTH = 32;
 
     private JsonValueCodec() {
     }
 
+    // Chuyển một giá trị Java (Map, List, String, Number, Boolean, null) thành chuỗi JSON một dòng.
     static String write(Object value) {
         StringBuilder out = new StringBuilder(128);
         appendValue(out, value, 0);
         return out.toString();
     }
 
+    // Phân tích chuỗi JSON thành cây giá trị Java tương ứng và chặn ký tự rác ở cuối chuỗi.
     static Object parse(String json) {
         if (json == null) {
             throw new IllegalArgumentException("Chuỗi JSON không được null.");
@@ -37,6 +40,7 @@ final class JsonValueCodec {
         return value;
     }
 
+    // Ghi đệ quy từng kiểu giá trị Java ra định dạng JSON chuẩn RFC-8259.
     private static void appendValue(StringBuilder out, Object value, int depth) {
         if (depth > MAX_DEPTH) {
             throw new IllegalArgumentException("Độ sâu JSON vượt quá giới hạn cho phép.");
@@ -50,6 +54,7 @@ final class JsonValueCodec {
         } else if (value instanceof Integer || value instanceof Long || value instanceof BigDecimal) {
             out.append(value);
         } else if (value instanceof Double num) {
+            // Chuẩn JSON không chấp nhận giá trị NaN hoặc vô cực (Infinity).
             if (!Double.isFinite(num)) {
                 throw new IllegalArgumentException("JSON không hỗ trợ số NaN hoặc Infinity.");
             }
@@ -60,6 +65,7 @@ final class JsonValueCodec {
             }
             out.append(num);
         } else if (value instanceof Map<?, ?> map) {
+            // Tuần tự hóa Map thành JSON object {"key":value,...}.
             out.append('{');
             boolean first = true;
             for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -76,6 +82,7 @@ final class JsonValueCodec {
             }
             out.append('}');
         } else if (value instanceof List<?> list) {
+            // Tuần tự hóa List thành JSON array [item1,item2,...].
             out.append('[');
             for (int i = 0; i < list.size(); i++) {
                 if (i > 0) {
@@ -90,6 +97,7 @@ final class JsonValueCodec {
         }
     }
 
+    // Escape các ký tự đặc biệt (\n, \r, \t, ", \, ký tự điều khiển) để kết quả luôn là đúng 1 dòng.
     private static void appendString(StringBuilder out, String str) {
         out.append('"');
         for (int i = 0; i < str.length(); i++) {
@@ -114,6 +122,7 @@ final class JsonValueCodec {
         out.append('"');
     }
 
+    // Bộ phân tích cú pháp JSON đệ quy xuống (recursive-descent parser) không dùng thư viện ngoài.
     private static final class Parser {
         private final String input;
         private int pos;
@@ -126,6 +135,7 @@ final class JsonValueCodec {
             return pos >= input.length();
         }
 
+        // Bỏ qua các ký tự khoảng trắng hợp lệ của JSON (space, tab, CR, LF).
         private void skipWhitespace() {
             while (!isAtEnd()) {
                 char ch = input.charAt(pos);
@@ -137,6 +147,7 @@ final class JsonValueCodec {
             }
         }
 
+        // Nhận diện ký tự đầu tiên để điều phối sang hàm đọc object, array, string, literal hoặc số.
         private Object parseValue(int depth) {
             if (depth > MAX_DEPTH) {
                 throw new IllegalArgumentException("Độ sâu JSON vượt quá giới hạn cho phép.");
@@ -163,6 +174,7 @@ final class JsonValueCodec {
             };
         }
 
+        // Đọc JSON object {"key": value, ...} và giữ đúng thứ tự khóa bằng LinkedHashMap.
         private Map<String, Object> parseObject(int depth) {
             expect('{');
             Map<String, Object> map = new LinkedHashMap<>();
@@ -195,6 +207,7 @@ final class JsonValueCodec {
             }
         }
 
+        // Đọc JSON array [item1, item2, ...] thành danh sách Java.
         private List<Object> parseArray(int depth) {
             expect('[');
             List<Object> list = new ArrayList<>();
@@ -218,6 +231,7 @@ final class JsonValueCodec {
             }
         }
 
+        // Đọc chuỗi JSON và giải mã các ký tự escape (\", \\, \n, \r, \t và mã Unicode hex).
         private String parseString() {
             expect('"');
             StringBuilder out = new StringBuilder();
@@ -255,6 +269,7 @@ final class JsonValueCodec {
             throw new IllegalArgumentException("Chuỗi JSON chưa được đóng bằng dấu '\"'.");
         }
 
+        // Giải mã chuỗi 4 ký tự hex của mã thoát Unicode thành ký tự tương ứng.
         private char parseUnicodeEscape() {
             if (pos + 4 > input.length()) {
                 throw new IllegalArgumentException("Mã Unicode escape không đủ 4 ký tự hex.");
@@ -268,6 +283,7 @@ final class JsonValueCodec {
             }
         }
 
+        // Đọc số JSON (hỗ trợ dấu âm, phần thập phân và ký pháp khoa học e/E) sang BigDecimal.
         private BigDecimal parseNumber() {
             int start = pos;
             if (peek('-')) {
@@ -314,6 +330,7 @@ final class JsonValueCodec {
             }
         }
 
+        // Đọc các từ khóa hằng số của JSON: true, false, null.
         private Object parseLiteral(String literal, Object value) {
             if (input.startsWith(literal, pos)) {
                 pos += literal.length();

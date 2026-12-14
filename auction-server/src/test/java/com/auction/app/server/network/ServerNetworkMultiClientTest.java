@@ -76,6 +76,7 @@ class ServerNetworkMultiClientTest {
         // Không đóng auctionManager.getInstance() để tránh ảnh hưởng test khác
     }
 
+    // Client kiểm thử giao tiếp qua JSON UTF-8 theo dòng (thay thế ObjectInputStream/ObjectOutputStream).
     static class TestClient implements AutoCloseable {
         final Socket socket;
         final BufferedWriter out;

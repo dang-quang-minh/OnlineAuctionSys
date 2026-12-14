@@ -132,6 +132,7 @@ public final class AuctionGateway {
         return placeBid(new BidRequestDTO(auctionId, getCurrentUserId(), amount));
     }
 
+    // Mở phiên đấu giá mới cho sản phẩm thuộc sở hữu của Seller.
     public CompletionStage<ProductResultDTO> createAuction(CreateAuctionRequestDTO request) {
         Objects.requireNonNull(request, "request");
         return enqueue(result -> session.createAuction(
@@ -140,6 +141,7 @@ public final class AuctionGateway {
                 message -> completeWithError(result, message)));
     }
 
+    // Gửi yêu cầu thanh toán phiên đấu giá mà người dùng hiện tại đã thắng.
     public CompletionStage<PaymentResultDTO> payAuction(String auctionId) {
         Objects.requireNonNull(auctionId, "auctionId");
         return enqueue(result -> session.payAuction(
@@ -148,10 +150,12 @@ public final class AuctionGateway {
                 message -> completeWithError(result, message)));
     }
 
+    // Tải toàn bộ danh sách tài khoản từ server (dành cho Admin).
     public CompletionStage<List<UserSummaryDTO>> requestUsers() {
         return requestUsers("REQUEST");
     }
 
+    // Tải danh sách tài khoản có lọc theo từ khóa (dành cho Admin).
     public CompletionStage<List<UserSummaryDTO>> requestUsers(String query) {
         return enqueue(result -> session.requestUsers(
                 query,
@@ -159,6 +163,7 @@ public final class AuctionGateway {
                 message -> completeWithError(result, message)));
     }
 
+    // Yêu cầu hủy một phiên đấu giá bất thường (chỉ dành cho Admin).
     public CompletionStage<ProductResultDTO> cancelAuction(String auctionId) {
         Objects.requireNonNull(auctionId, "auctionId");
         return enqueue(result -> session.cancelAuction(
@@ -177,6 +182,7 @@ public final class AuctionGateway {
         return () -> session.setAuctionEndConsumer(null);
     }
 
+    // Đăng ký listener nhận tín hiệu làm mới danh sách phiên (AUCTION_LIST "REFRESH") từ server.
     public Runnable onAuctionListRefresh(Runnable listener) {
         session.setAuctionRefreshConsumer(listener);
         return () -> session.setAuctionRefreshConsumer(null);

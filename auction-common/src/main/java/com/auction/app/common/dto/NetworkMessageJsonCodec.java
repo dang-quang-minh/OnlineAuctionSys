@@ -94,6 +94,8 @@ public final class NetworkMessageJsonCodec {
         return decode(line);
     }
 
+    // Chuyển payload DTO hoặc kiểu cơ bản thành cấu trúc Map/List/primitive để JsonValueCodec ghi ra chuỗi.
+    // Quy ước: Instant ghi theo chuẩn ISO-8601 UTC, Enum ghi theo tên hằng (.name()).
     private static Object toJsonValue(Object value) {
         if (value == null || value instanceof String || value instanceof Boolean
                 || value instanceof Integer || value instanceof Long
@@ -113,6 +115,7 @@ public final class NetworkMessageJsonCodec {
             }
             return converted;
         }
+        // Nhóm DTO tài khoản và quản trị người dùng.
         if (value instanceof LoginDTO dto) {
             return mapOf("username", dto.username(), "password", dto.password());
         }
@@ -141,6 +144,7 @@ public final class NetworkMessageJsonCodec {
                     "role", dto.role(),
                     "active", dto.active());
         }
+        // Nhóm DTO phiên đấu giá và lượt đặt giá.
         if (value instanceof AuctionDTO dto) {
             return mapOf(
                     "auctionId", dto.auctionId(),
@@ -187,6 +191,7 @@ public final class NetworkMessageJsonCodec {
                     "amount", dto.amount(),
                     "bidTime", dto.bidTime() == null ? null : dto.bidTime().toString());
         }
+        // Nhóm DTO danh mục sản phẩm.
         if (value instanceof ProductInputDTO dto) {
             return mapOf(
                     "type", dto.type(),
@@ -216,6 +221,7 @@ public final class NetworkMessageJsonCodec {
                     "success", dto.success(),
                     "message", dto.message());
         }
+        // Nhóm DTO thanh toán phiên đấu giá.
         if (value instanceof PaymentRequestDTO dto) {
             return mapOf("auctionId", dto.auctionId());
         }
@@ -229,6 +235,7 @@ public final class NetworkMessageJsonCodec {
                 "Không hỗ trợ mã hóa JSON cho payload kiểu: " + value.getClass().getName());
     }
 
+    // Dựa vào trường type của envelope để giải mã raw JSON sang đúng lớp DTO/List/String tương ứng.
     private static Serializable decodePayload(String type, Object raw) {
         return switch (type) {
             case NetworkMessage.LOGIN -> decodeLogin(raw, type);
@@ -315,6 +322,7 @@ public final class NetworkMessageJsonCodec {
         return users;
     }
 
+    // Giải mã payload AUCTION_LIST: chấp nhận cả tín hiệu chuỗi ("REQUEST"/"REFRESH") và mảng AuctionDTO.
     private static Serializable decodeAuctionList(Object raw, String type) {
         if (raw instanceof String signal) {
             return signal;
@@ -449,6 +457,7 @@ public final class NetworkMessageJsonCodec {
                 optionalString(obj, "message", type));
     }
 
+    // Tạo LinkedHashMap từ các cặp (key, value) liên tiếp, giữ nguyên thứ tự trường khi xuất JSON.
     private static Map<String, Object> mapOf(Object... entries) {
         Map<String, Object> map = new LinkedHashMap<>();
         for (int i = 0; i < entries.length; i += 2) {
@@ -457,6 +466,7 @@ public final class NetworkMessageJsonCodec {
         return map;
     }
 
+    // Các hàm tiện ích kiểm tra và trích xuất từng kiểu dữ liệu JSON an toàn khi giải mã DTO.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> requireObject(Object value, String context) {
         if (value instanceof Map<?, ?> map) {

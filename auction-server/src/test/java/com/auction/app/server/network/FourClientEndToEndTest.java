@@ -30,7 +30,9 @@ import java.io.OutputStreamWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
@@ -55,9 +57,11 @@ class FourClientEndToEndTest {
     @TempDir
     Path tempDir;
 
+    // Kịch bản E2E 1: 1 Server + 4 Client (Admin, Seller, 2 Bidder) kiểm thử đủ đăng nhập, RBAC,
+    // tạo sản phẩm/phiên, khóa/mở khóa tài khoản trực tiếp, cạnh tranh đặt giá, hủy phiên qua JSON Socket.
     @Test
     void oneServerFourClientsFullLifecycleOverJson() throws Exception {
-        Path snapshot = tempDir.resolve("e2e_4clients.dat");
+        Path snapshot = tempDir.resolve("e2e_4clients.db");
         try (ServerLauncher.ServerInstance server = ServerLauncher.start(0, snapshot, false);
              JsonTestClient admin = new JsonTestClient(server.getPort());
              JsonTestClient seller = new JsonTestClient(server.getPort());
@@ -79,10 +83,11 @@ class FourClientEndToEndTest {
             assertEquals("BIDDER", b1Login.role());
             assertEquals("BIDDER", b2Login.role());
 
-            // 2. Admin lấy danh sách tài khoản, lọc theo từ khóa; Bidder bị từ chối RBAC.
+            // 2. Admin lấy danh sách user ("REQUEST" và ""), lọc theo từ khóa; Bidder bị từ chối RBAC.
             List<UserSummaryDTO> allUsers = requestUsers(admin, "REQUEST");
             assertEquals(4, allUsers.size());
             assertTrue(allUsers.stream().allMatch(UserSummaryDTO::active));
+            assertEquals(4, requestUsers(admin, "").size());
 
             List<UserSummaryDTO> bidderUsers = requestUsers(admin, "bidder_");
             assertEquals(2, bidderUsers.size());
@@ -113,6 +118,10 @@ class FourClientEndToEndTest {
                     seller.receiveOfType(NetworkMessage.CREATE_AUCTION_RESULT, 3000).getPayload());
             assertTrue(createAuctionRes.success());
             String auctionId = createAuctionRes.productId();
+            assertNotNull(bidder1.receiveMatching(
+                    msg -> NetworkMessage.AUCTION_LIST.equals(msg.getType())
+                            && "REFRESH".equals(msg.getPayload()),
+                    3000));
 
             // Bidder 1 tải danh sách phiên & chi tiết phiên qua JSON.
             bidder1.send(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REQUEST"));
@@ -130,7 +139,7 @@ class FourClientEndToEndTest {
             assertEquals("seller_e2e", detail.sellerUsername());
             assertEquals("Nguyễn Gia Trí", detail.product().artist());
 
-            // 4. Admin khóa bidder2 khi bidder2 ĐANG đăng nhập -> bidder2 bị chặn đặt giá -> mở khóa -> đặt được.
+            // 4. Admin khóa bidder2 (theo username) khi đang đăng nhập -> chặn bid -> mở khóa (theo userId).
             admin.send(new NetworkMessage(NetworkMessage.USER_LOCK, "bidder_two"));
             RegisterResultDTO lockRes = assertInstanceOf(RegisterResultDTO.class,
                     admin.receiveOfType(NetworkMessage.USER_LOCK_RESULT, 3000).getPayload());
@@ -148,7 +157,7 @@ class FourClientEndToEndTest {
             assertNotNull(blockedBid);
             assertTrue(String.valueOf(blockedBid.getPayload()).contains("bị khóa"));
 
-            admin.send(new NetworkMessage(NetworkMessage.USER_UNLOCK, "bidder_two"));
+            admin.send(new NetworkMessage(NetworkMessage.USER_UNLOCK, b2Login.userId()));
             RegisterResultDTO unlockRes = assertInstanceOf(RegisterResultDTO.class,
                     admin.receiveOfType(NetworkMessage.USER_UNLOCK_RESULT, 3000).getPayload());
             assertTrue(unlockRes.success());
@@ -199,9 +208,11 @@ class FourClientEndToEndTest {
         }
     }
 
+    // Kịch bản E2E 2: Phiên đấu giá ngắn tự đóng đúng hạn -> phát broadcast AUCTION_ENDED cho cả 4 Client
+    // -> chặn bid sau khi kết thúc -> chặn người thua thanh toán và cho phép người thắng thanh toán thành PAID.
     @Test
     void shortAuctionAutoClosesBroadcastsWinnerAndProcessesPaymentAcrossFourClients() throws Exception {
-        Path snapshot = tempDir.resolve("e2e_finish_pay.dat");
+        Path snapshot = tempDir.resolve("e2e_finish_pay.db");
         try (ServerLauncher.ServerInstance server = ServerLauncher.start(0, snapshot, false);
              JsonTestClient admin = new JsonTestClient(server.getPort());
              JsonTestClient sellerClient = new JsonTestClient(server.getPort());
@@ -220,20 +231,13 @@ class FourClientEndToEndTest {
             Seller sellerEntity = assertInstanceOf(Seller.class,
                     server.getAccountService().findById(sellerLogin.userId()).orElseThrow());
             Art item = new Art("PRD-SHORT", sellerEntity.getId(), "Bức họa mini", 100.0, "Họa sĩ X");
-            Auction shortAuction = new Auction("AUC-SHORT", item, sellerEntity, Instant.now().plusMillis(1500));
+            Instant deadline = Instant.now().plusMillis(1000);
+            Auction shortAuction = new Auction("AUC-SHORT", item, sellerEntity, deadline);
             shortAuction.start();
+            // Đặt giá ngoài cửa sổ anti-sniping 30 giây để phiên tự chốt đúng hạn ngắn mà không bị gia hạn +30s.
+            shortAuction.placeBid(200.0, b1Login.userId(), Clock.fixed(deadline.minusSeconds(35), ZoneOffset.UTC));
+            shortAuction.placeBid(300.0, b2Login.userId(), Clock.fixed(deadline.minusSeconds(31), ZoneOffset.UTC));
             server.getAuctionManager().createAuction(shortAuction);
-
-            // Hai Bidder đặt giá cạnh tranh trước khi phiên hết giờ.
-            bidder1.send(new NetworkMessage(
-                    NetworkMessage.PLACE_BID, new BidRequestDTO("AUC-SHORT", b1Login.userId(), 200.0)));
-            assertNotNull(bidder1.receiveOfType(NetworkMessage.BID_RESULT, 3000));
-            assertAllReceiveBid(200.0, admin, sellerClient, bidder1, bidder2);
-
-            bidder2.send(new NetworkMessage(
-                    NetworkMessage.PLACE_BID, new BidRequestDTO("AUC-SHORT", b2Login.userId(), 300.0)));
-            assertNotNull(bidder2.receiveOfType(NetworkMessage.BID_RESULT, 3000));
-            assertAllReceiveBid(300.0, admin, sellerClient, bidder1, bidder2);
 
             // Đợi phiên tự đóng -> cả 4 client đều nhận broadcast AUCTION_ENDED với đúng người thắng.
             for (JsonTestClient client : List.of(admin, sellerClient, bidder1, bidder2)) {
@@ -244,6 +248,11 @@ class FourClientEndToEndTest {
                 assertEquals(b2Login.userId(), ended.winnerBidderId());
                 assertEquals(300.0, ended.finalPrice());
             }
+
+            // Sau khi phiên đã tự chốt, gửi PLACE_BID phải bị từ chối với ERROR.
+            bidder1.send(new NetworkMessage(
+                    NetworkMessage.PLACE_BID, new BidRequestDTO("AUC-SHORT", b1Login.userId(), 400.0)));
+            assertNotNull(bidder1.receiveOfType(NetworkMessage.ERROR, 3000));
 
             // Người thua (bidder1) không được thanh toán.
             bidder1.send(new NetworkMessage(
@@ -268,6 +277,7 @@ class FourClientEndToEndTest {
         }
     }
 
+    // Xác nhận toàn bộ các client trong danh sách đều nhận được broadcast NEW_BID với đúng mức giá.
     private static void assertAllReceiveBid(double expectedAmount, JsonTestClient... clients)
             throws InterruptedException {
         for (JsonTestClient client : clients) {
@@ -280,6 +290,7 @@ class FourClientEndToEndTest {
         }
     }
 
+    // Gửi REGISTER qua JSON Socket và chờ phản hồi REGISTER_RESULT.
     private static RegisterResultDTO register(
             JsonTestClient client,
             String username,
@@ -293,6 +304,7 @@ class FourClientEndToEndTest {
         return assertInstanceOf(RegisterResultDTO.class, response.getPayload());
     }
 
+    // Gửi LOGIN qua JSON Socket, chờ LOGIN_RESULT và xác nhận đăng nhập thành công.
     private static LoginResultDTO login(
             JsonTestClient client,
             String username,
@@ -305,6 +317,7 @@ class FourClientEndToEndTest {
         return result;
     }
 
+    // Gửi USER_LIST từ Admin và nhận danh sách UserSummaryDTO tương ứng.
     private static List<UserSummaryDTO> requestUsers(JsonTestClient admin, String query) throws Exception {
         admin.send(new NetworkMessage(NetworkMessage.USER_LIST, query));
         NetworkMessage response = admin.receiveOfType(NetworkMessage.USER_LIST_RESULT, 3000);
@@ -313,6 +326,8 @@ class FourClientEndToEndTest {
         return raw.stream().map(UserSummaryDTO.class::cast).toList();
     }
 
+    // Client Socket kiểm thử dùng giao thức JSON UTF-8 theo dòng: tự kiểm tra mọi dòng nhận được trên wire
+    // đều là JSON envelope hợp lệ và lưu vào hàng đợi inbox để các test lọc đúng loại thông điệp.
     private static final class JsonTestClient implements AutoCloseable {
         private final Socket socket;
         private final BufferedWriter out;

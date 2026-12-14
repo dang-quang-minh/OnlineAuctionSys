@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerNetworkTest {
 
+    // Xác nhận server nhận yêu cầu LOGIN dạng JSON 1 dòng và phản hồi đúng JSON envelope LOGIN_RESULT.
     @Test
     void acceptsJsonLoginMessageAndReturnsJsonResult() throws Exception {
         try (ServerNetwork server = new ServerNetwork(0)) {

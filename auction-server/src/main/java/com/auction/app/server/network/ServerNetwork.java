@@ -5,16 +5,10 @@ import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
-import com.auction.app.common.dto.ProductDetailDTO;
-import com.auction.app.common.dto.UserSummaryDTO;
+import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.exception.AuctionClosedException;
 import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.Auction;
-import com.auction.app.common.model.product.Art;
-import com.auction.app.common.model.product.Artifact;
-import com.auction.app.common.model.product.Product;
-import com.auction.app.common.model.product.Vehicle;
-import com.auction.app.common.model.user.User;
 import com.auction.app.common.observer.Observer;
 import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionHandler;
@@ -23,15 +17,11 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -48,7 +38,6 @@ public final class ServerNetwork implements AutoCloseable {
     private final MessageDispatcher dispatcher;
     private final ProductCatalogHandler productCatalogHandler;
     private final AccountService accountService;
-    private final Consumer<Auction> auctionCreator;
     private final ExecutorService clientExecutor;
     private final Set<ClientHandler> clients = ConcurrentHashMap.newKeySet();
     private final Observer networkObserver = this::broadcast;
@@ -118,18 +107,6 @@ public final class ServerNetwork implements AutoCloseable {
             AccountHandler accountHandler,
             ProductCatalogHandler productCatalogHandler,
             AccountService accountService) {
-        this(port, auctionManager, accountHandler, productCatalogHandler, accountService,
-                auctionManager::createAuction);
-    }
-
-    /** Nhận thao tác mở phiên đã được cấu hình lưu trữ từ ServerLauncher. */
-    public ServerNetwork(
-            int port,
-            AuctionManager auctionManager,
-            AccountHandler accountHandler,
-            ProductCatalogHandler productCatalogHandler,
-            AccountService accountService,
-            Consumer<Auction> auctionCreator) {
         if (port < 0 || port > 65535) {
             throw new IllegalArgumentException(
                     "Cổng phải nằm trong khoảng 0-65535.");
@@ -144,14 +121,14 @@ public final class ServerNetwork implements AutoCloseable {
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
-        this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
 
+        // Đăng ký bảng điều phối (route) cho từng loại thông điệp từ Client.
+        // Các lệnh quản lý tài khoản (LOGIN, REGISTER, USER_LIST, USER_LOCK, USER_UNLOCK) đi qua AccountHandler.
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_LIST, this::handleUserList);
+        dispatcher.register(NetworkMessage.USER_LIST, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_LIST, accountHandler::handle);
         dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
         dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
@@ -211,8 +188,7 @@ public final class ServerNetwork implements AutoCloseable {
                         productCatalogHandler,
                         this::removeClient,
                         this::addClient,
-                        accountService,
-                        auctionCreator);
+                        accountService);
                 clientExecutor.execute(handler);
             } catch (IOException exception) {
                 if (running) {
@@ -265,26 +241,6 @@ public final class ServerNetwork implements AutoCloseable {
         dispatcher.replace(type, handler);
     }
 
-    private NetworkMessage handleUserList(NetworkMessage request) {
-        String rawFilter = request.getPayload() instanceof String str ? str.trim() : "";
-        String filter = "REQUEST".equalsIgnoreCase(rawFilter)
-                ? "" : rawFilter.toLowerCase(Locale.ROOT);
-        ArrayList<UserSummaryDTO> users = new ArrayList<>();
-        accountService.getAllUsers().values().stream()
-                .sorted(Comparator.comparing(User::getUsername, String.CASE_INSENSITIVE_ORDER))
-                .filter(user -> filter.isEmpty()
-                        || user.getUsername().toLowerCase(Locale.ROOT).contains(filter)
-                        || user.getEmail().toLowerCase(Locale.ROOT).contains(filter)
-                        || user.getId().toLowerCase(Locale.ROOT).contains(filter))
-                .forEach(user -> users.add(new UserSummaryDTO(
-                        user.getId(),
-                        user.getUsername(),
-                        user.getEmail(),
-                        user.getRole(),
-                        user.isActive())));
-        return new NetworkMessage(NetworkMessage.USER_LIST_RESULT, users);
-    }
-
     private NetworkMessage handleAuctionList(NetworkMessage request) {
         return new NetworkMessage(
                 NetworkMessage.AUCTION_LIST,
@@ -312,7 +268,7 @@ public final class ServerNetwork implements AutoCloseable {
             auctionManager.cancelAuction(auctionId);
             return new NetworkMessage(
                     NetworkMessage.AUCTION_CANCEL_RESULT,
-                    new com.auction.app.common.dto.ProductResultDTO(
+                    new ProductResultDTO(
                             auctionId, true, "Đã hủy phiên " + auctionId + " thành công."));
         } catch (Exception e) {
             return error("Không thể hủy phiên: " + e.getMessage());

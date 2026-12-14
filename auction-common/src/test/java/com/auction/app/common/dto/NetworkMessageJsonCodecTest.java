@@ -15,8 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Kiểm thử đơn vị cho bộ mã hóa/giải mã JSON UTF-8 theo dòng ({@link NetworkMessageJsonCodec}).
+ * Đảm bảo toàn bộ DTO của hệ thống chuyển đổi hai chiều (round-trip) chính xác và từ chối JSON lỗi.
+ */
 class NetworkMessageJsonCodecTest {
 
+    // Kiểm tra mã hóa/giải mã hai chiều cho toàn bộ gói tin tài khoản và quản trị (LOGIN, REGISTER, USER_*).
     @Test
     void roundTripsAllAccountAndAdminMessages() {
         assertRoundTrip(new NetworkMessage(NetworkMessage.LOGIN, new LoginDTO("admin", "admin123")));
@@ -47,6 +52,7 @@ class NetworkMessageJsonCodecTest {
                 NetworkMessage.USER_UNLOCK_RESULT, new RegisterResultDTO(true, "Đã mở khóa")));
     }
 
+    // Kiểm tra mã hóa/giải mã hai chiều cho toàn bộ gói tin đấu giá, đặt giá, sản phẩm, thanh toán và lỗi.
     @Test
     void roundTripsAllAuctionBidProductAndPaymentMessages() {
         Instant endsAt = Instant.parse("2026-12-15T10:30:45.123Z");
@@ -109,6 +115,7 @@ class NetworkMessageJsonCodecTest {
         assertRoundTrip(new NetworkMessage("PING", "from-client"));
     }
 
+    // Kiểm tra đúng cấu trúc envelope {"type":...,"payload":...}, Instant chuẩn ISO-8601 và không xuống dòng thô.
     @Test
     void encodesExactEnvelopeFormatWithIsoInstantAndSingleLine() {
         NetworkMessage bidRequest = new NetworkMessage(
@@ -132,6 +139,7 @@ class NetworkMessageJsonCodecTest {
         assertTrue(bidJson.contains("\"bidTime\":\"2026-12-13T16:45:00Z\""));
     }
 
+    // Kiểm tra ghi/đọc nhiều thông điệp liên tiếp ngăn cách bằng '\n' cho tới khi gặp EOF (trả về null).
     @Test
     void writesAndReadsNewlineDelimitedStreamUntilEof() throws Exception {
         StringWriter writer = new StringWriter();
@@ -154,6 +162,7 @@ class NetworkMessageJsonCodecTest {
         assertNull(eof);
     }
 
+    // Kiểm tra giải mã Unicode escape dạng 4 chữ số hex và ném IllegalArgumentException với JSON lỗi.
     @Test
     void decodesUnicodeEscapesAndRejectsMalformedJsonOrWrongPayloads() {
         String unicodeJson = "{\"type\":\"ERROR\",\"payload\":\"Xin ch\\u00e0o \\/ \\b\\f\\n\\r\\t\"}";
@@ -176,6 +185,7 @@ class NetworkMessageJsonCodecTest {
                                 new BidRequestDTO("A1", "U1", Double.NaN))));
     }
 
+    // Tiện ích kiểm chứng 1 gói tin sau khi encode ra đúng 1 dòng JSON rồi decode lại phải khớp nguyên vẹn.
     private static void assertRoundTrip(NetworkMessage original) {
         String json = NetworkMessageJsonCodec.encode(original);
         assertFalse(json.contains("\n"), "JSON không được chứa newline thô.");

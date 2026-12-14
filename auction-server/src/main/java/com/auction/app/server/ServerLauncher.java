@@ -27,7 +27,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -37,7 +36,7 @@ import java.util.function.Predicate;
  */
 public final class ServerLauncher {
 
-    public static final String DEFAULT_SNAPSHOT_PATH = "data/auction.db";;
+    public static final String DEFAULT_SNAPSHOT_PATH = "data/auction.db";
     private static final System.Logger LOGGER = System.getLogger(ServerLauncher.class.getName());
 
     // Giữ tham chiếu tới phiên bản server đang chạy qua hàm main() để hỗ trợ lời gọi tĩnh saveCurrentSnapshot()
@@ -111,10 +110,8 @@ public final class ServerLauncher {
         AccountService accountService = new AccountService(
                 storageRepository, snapshotPathStr, snapshotLock, restoredSnapshot);
 
-        Consumer<Auction> persistSnapshot = pendingAuction -> persistUnifiedSnapshot(
-                snapshotLock, storageRepository, snapshotPathStr, accountService, productStore, auctionManager,
-                pendingAuction);
-        Runnable saveSnapshotAction = () -> persistSnapshot.accept(null);
+        Runnable saveSnapshotAction = () -> persistUnifiedSnapshot(
+                snapshotLock, storageRepository, snapshotPathStr, accountService, productStore, auctionManager);
 
         // Định nghĩa observer lắng nghe các sự kiện làm thay đổi trạng thái phiên để tự động ghi snapshot
         Observer persistenceObserver = message -> {
@@ -148,23 +145,13 @@ public final class ServerLauncher {
         ProductCatalogHandler productCatalogHandler = new ProductCatalogHandler(
                 productStore, saveSnapshotAction, inAuctionChecker, snapshotLock);
 
-        Consumer<Auction> auctionCreator = auction -> {
-            synchronized (snapshotLock) {
-                Product product = auction.getProduct();
-                if (productStore.get(product.getId()) != product) {
-                    throw new IllegalArgumentException("Sản phẩm đã thay đổi hoặc không còn trong danh mục.");
-                }
-                auctionManager.createAuction(auction, persistSnapshot);
-            }
-        };
-        // Tầng mạng chỉ báo thành công sau khi phiên đã được lưu và đăng ký.
+        // Khởi tạo cổng mạng Socket với đủ 5 thành phần đã ghép thống nhất.
         ServerNetwork serverNetwork = new ServerNetwork(
                 port,
                 auctionManager,
                 accountHandler,
                 productCatalogHandler,
-                accountService,
-                auctionCreator);
+                accountService);
 
         // Bắt đầu lắng nghe kết nối; nếu bind cổng thất bại thì đóng AuctionManager ngay để không rò rỉ luồng
         try {
@@ -209,33 +196,28 @@ public final class ServerLauncher {
         };
     }
 
-    // Ghi đồng bộ một bản snapshot đầy đủ gồm cả 3 miền dữ liệu (users, products, auctions) xuống file
+    // Ghi đồng bộ một bản snapshot đầy đủ gồm cả 3 miền dữ liệu (users, products, auctions) xuống SQLite
     private static void persistUnifiedSnapshot(
             Object snapshotLock,
             StorageRepository storageRepository,
             String snapshotPath,
             AccountService accountService,
             Map<String, Product> productStore,
-            AuctionManager auctionManager,
-            Auction pendingAuction) {
+            AuctionManager auctionManager) {
         synchronized (snapshotLock) {
-            Map<String, Auction> auctions = auctionManager.getAllAuctions();
-            if (pendingAuction != null) {
-                auctions.put(pendingAuction.getAuctionId(), pendingAuction);
-            }
-            AuctionDataSnapshot snapshot = new AuctionDataSnapshot(
-                    accountService.getAllUsers(), productStore, auctions);
             try {
-                for (Auction auction : auctionManager.getAllAuctions().values()) {
+                // Đảm bảo mọi sản phẩm gắn với phiên đang tồn tại đều có trong productStore trước khi lưu SQLite.
+                Map<String, Auction> auctions = auctionManager.getAllAuctions();
+                for (Auction auction : auctions.values()) {
                     if (auction != null && auction.getProduct() != null) {
                         productStore.putIfAbsent(auction.getProduct().getId(), auction.getProduct());
                     }
                 }
-                // Tạo bản chụp an toàn từ trạng thái hiện tại của cả 3 thành phần rồi ghi nguyên tử xuống đĩa
+                // Tạo bản chụp an toàn từ trạng thái hiện tại của cả 3 thành phần rồi ghi nguyên tử xuống đĩa.
                 AuctionDataSnapshot snapshot = new AuctionDataSnapshot(
                         accountService.getAllUsers(),
                         productStore,
-                        auctionManager.getAllAuctions());
+                        auctions);
                 storageRepository.save(snapshotPath, snapshot);
                 LOGGER.log(System.Logger.Level.DEBUG, "Đã lưu snapshot tổng hợp tại: " + snapshotPath);
             } catch (IOException exception) {
