@@ -1698,6 +1698,405 @@
     -fx-text-fill: #ff8a68;
 }
 
+/* Admin account management */
+.admin-users-view {
+    -fx-background-color: #f8fafc;
+}
+
+.admin-users-header {
+    -fx-padding: 14 24;
+}
+
+.admin-users-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: 800;
+}
+
+.admin-users-content {
+    -fx-background-color: transparent;
+}
+
+.admin-users-filters {
+    -fx-padding: 2 0 4 0;
+}
+
+.admin-users-count {
+    -fx-alignment: CENTER_RIGHT;
+    -fx-font-weight: 700;
+    -fx-padding: 0 0 0 4;
+    -fx-min-width: 180px;
+}
+
+.admin-users-table {
+    -fx-background-radius: 12px;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-table-cell-border-color: transparent;
+}
+
+.admin-users-table .column-header {
+    -fx-size: 42px;
+    -fx-font-weight: 700;
+    -fx-padding: 8 10;
+}
+
+.admin-users-table .table-row-cell {
+    -fx-cell-size: 48px;
+    -fx-background-insets: 0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.admin-users-table .table-cell {
+    -fx-alignment: CENTER;
+    -fx-padding: 7 12;
+    -fx-border-width: 0;
+}
+
+.admin-users-table .table-cell.admin-text-left {
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 7 12 7 16;
+}
+
+.admin-users-table .admin-protected-label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 12px;
+}
+
+.admin-users-table .table-row-cell:empty,
+.admin-users-table .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.admin-users-table .table-row-cell:empty {
+    -fx-background-insets: 0;
+}
+
+.admin-users-table .status-active,
+.admin-users-table .status-locked {
+    -fx-font-weight: 700;
+}
+
+.admin-users-table .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 10px;
+}
+
+.admin-users-table .scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+}
+
+.admin-users-table .scroll-bar:vertical .thumb {
+    -fx-background-radius: 99px;
+}
+
+.admin-confirm-content {
+    -fx-spacing: 10px;
+    -fx-padding: 4px 2px 6px 2px;
+}
+
+.admin-confirm-account {
+    -fx-font-weight: 700;
+}
+
+.light-theme.admin-users-view .admin-users-header {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #e2e8f0 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 18 30;
+}
+
+.light-theme.admin-users-view .admin-users-title {
+    -fx-text-fill: #0f172a;
+}
+
+.light-theme.admin-users-view .admin-users-count {
+    -fx-text-fill: #475569;
+}
+
+.light-theme.admin-users-view .admin-users-content {
+    -fx-padding: 22 30 24 30;
+}
+
+.light-theme.admin-users-view .admin-users-filters {
+    -fx-spacing: 14;
+    -fx-padding: 2 0 6 0;
+}
+
+.light-theme.admin-users-view .text-field,
+.light-theme.admin-users-view .combo-box {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #cbd5e1;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.light-theme.admin-users-view .text-field {
+    -fx-text-fill: #0f172a;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-padding: 9 12;
+}
+
+.light-theme.admin-users-view .combo-box .list-cell {
+    -fx-text-fill: #0f172a;
+}
+
+.light-theme.admin-users-view .admin-users-table {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #e2e8f0;
+}
+
+.light-theme.admin-users-view .admin-users-table .column-header-background {
+    -fx-background-color: #f8fafc;
+    -fx-border-color: transparent transparent #e2e8f0 transparent;
+}
+
+.light-theme.admin-users-view .admin-users-table .column-header {
+    -fx-background-color: transparent;
+    -fx-text-fill: #334155;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-row-cell {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #f1f5f9 transparent;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-row-cell:odd {
+    -fx-background-color: #fafbfc;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-row-cell:hover {
+    -fx-background-color: #fff7ed;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-cell {
+    -fx-text-fill: #334155;
+}
+
+.light-theme.admin-users-view .admin-users-table .status-active {
+    -fx-text-fill: #15803d;
+}
+
+.light-theme.admin-users-view .admin-users-table .status-locked {
+    -fx-text-fill: #b91c1c;
+}
+
+.light-theme.admin-users-view .admin-users-table .scroll-bar:vertical .thumb {
+    -fx-background-color: #cbd5e1;
+}
+
+.dark-theme.admin-users-view {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.admin-users-view .admin-users-header,
+.dark-theme.admin-users-view .admin-users-content {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.admin-users-view .admin-users-header {
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 18 30;
+}
+
+.dark-theme.admin-users-view .admin-users-title {
+    -fx-text-fill: #f8fafc;
+}
+
+.dark-theme.admin-users-view .admin-users-count {
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.admin-users-view .admin-users-filters {
+    -fx-spacing: 14;
+    -fx-padding: 2 0 6 0;
+}
+
+.dark-theme.admin-users-view .text-field,
+.dark-theme.admin-users-view .combo-box {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #475569;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.dark-theme.admin-users-view .text-field {
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-highlight-fill: #2563eb;
+    -fx-highlight-text-fill: #ffffff;
+}
+
+.dark-theme.admin-users-view .combo-box .list-cell {
+    -fx-text-fill: #e2e8f0;
+}
+
+.dark-theme.admin-users-view .combo-box .list-view {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #475569;
+}
+
+.dark-theme.admin-users-view .combo-box .list-cell:hover {
+    -fx-background-color: #334155;
+}
+
+.dark-theme.admin-users-view .admin-users-table {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.admin-users-view .admin-users-table .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.admin-users-view .admin-users-table .column-header {
+    -fx-background-color: transparent;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell:odd {
+    -fx-background-color: #1b2638;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell:hover {
+    -fx-background-color: #263449;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell:selected {
+    -fx-background-color: #334155;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-cell {
+    -fx-text-fill: #e2e8f0;
+}
+
+.dark-theme.admin-users-view .admin-users-table .admin-protected-label {
+    -fx-text-fill: #64748b;
+}
+
+.dark-theme.admin-users-view .admin-users-table .status-active {
+    -fx-text-fill: #4ade80;
+}
+
+.dark-theme.admin-users-view .admin-users-table .status-locked {
+    -fx-text-fill: #fca5a5;
+}
+
+.dark-theme.admin-users-view .admin-users-table .scroll-bar:vertical .thumb {
+    -fx-background-color: #475569;
+}
+
+.dark-theme.admin-users-view .text-field:focused,
+.dark-theme.admin-users-view .combo-box:focused {
+    -fx-border-color: #ff8a68;
+    -fx-effect: dropshadow(gaussian, rgba(255, 107, 74, 0.24), 8, 0, 0, 0);
+}
+
+.light-theme.admin-users-view .btn-danger {
+    -fx-background-color: #fff1f0;
+    -fx-border-color: #fecaca;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #b91c1c;
+}
+
+.dark-theme.admin-users-view .btn-danger {
+    -fx-background-color: #3b1f1b;
+    -fx-border-color: #7f3027;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #fca5a5;
+}
+
+.admin-users-view .btn-danger:hover {
+    -fx-opacity: 0.82;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .admin-confirm-account {
+    -fx-font-size: 14px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .admin-confirm-account {
+    -fx-text-fill: #0f172a;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .admin-confirm-account {
+    -fx-text-fill: #f8fafc;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #e2e8f0;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-width: 0;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .header-panel,
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .content,
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .button-bar {
+    -fx-background-color: #ffffff;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .header-panel,
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .content,
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .button-bar {
+    -fx-background-color: #1e293b;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .header-panel {
+    -fx-padding: 20px 24px 10px 24px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .content {
+    -fx-padding: 8px 24px 20px 24px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .button-bar {
+    -fx-padding: 8px 24px 20px 24px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .button.admin-confirm-primary {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #d95539;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .button.admin-confirm-primary {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #c64a31;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .button.admin-confirm-destructive {
+    -fx-background-color: #fee2e2;
+    -fx-border-color: #fecaca;
+    -fx-text-fill: #b91c1c;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .button.admin-confirm-destructive {
+    -fx-background-color: #3b1f1b;
+    -fx-border-color: #7f3027;
+    -fx-text-fill: #fca5a5;
+}
+
 .seller-products-view .seller-inline-status {
     -fx-font-size: 11px;
     -fx-text-fill: #78716c;

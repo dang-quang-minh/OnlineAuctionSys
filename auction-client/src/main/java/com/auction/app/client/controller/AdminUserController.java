@@ -1,6 +1,7 @@
 package com.auction.app.client.controller;
 
 import com.auction.app.client.network.AuctionGateway;
+import com.auction.app.client.view.DialogStyler;
 import com.auction.app.client.view.ViewNavigator;
 import com.auction.app.common.dto.RegisterResultDTO;
 import com.auction.app.common.dto.UserSummaryDTO;
@@ -13,24 +14,28 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 
 /**
  * Điều khiển trang Quản lý tài khoản dành riêng cho Quản trị viên (Admin).
  */
 public class AdminUserController {
 
-    private static final String FILTER_ALL = "Tất cả";
+    private static final String STATUS_FILTER_ALL = "Trạng thái: Tất cả";
+    private static final String ROLE_FILTER_ALL = "Vai trò: Tất cả";
     private static final String FILTER_ACTIVE = "Đang hoạt động";
     private static final String FILTER_LOCKED = "Đã khóa";
 
@@ -56,8 +61,6 @@ public class AdminUserController {
     private TableColumn<UserSummaryDTO, String> statusColumn;
     @FXML
     private TableColumn<UserSummaryDTO, String> actionColumn;
-    @FXML
-    private Label statusLabel;
 
     private List<UserSummaryDTO> allUsers = List.of();
 
@@ -70,11 +73,11 @@ public class AdminUserController {
 
     private void setupFilters() {
         statusFilterComboBox.setItems(FXCollections.observableArrayList(
-                FILTER_ALL, FILTER_ACTIVE, FILTER_LOCKED));
+                STATUS_FILTER_ALL, FILTER_ACTIVE, FILTER_LOCKED));
         statusFilterComboBox.getSelectionModel().selectFirst();
 
         roleFilterComboBox.setItems(FXCollections.observableArrayList(
-                FILTER_ALL, "BIDDER", "SELLER", "ADMIN"));
+                ROLE_FILTER_ALL, "BIDDER", "SELLER", "ADMIN"));
         roleFilterComboBox.getSelectionModel().selectFirst();
 
         searchField.textProperty().addListener((obs, oldVal, newVal) -> applyFilters());
@@ -87,23 +90,37 @@ public class AdminUserController {
         usernameColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().username()));
         emailColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().email()));
         roleColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().role()));
+        idColumn.setStyle("-fx-alignment: CENTER;");
+        usernameColumn.setStyle("-fx-alignment: CENTER-LEFT;");
+        emailColumn.setStyle("-fx-alignment: CENTER-LEFT;");
+        roleColumn.setStyle("-fx-alignment: CENTER;");
+        statusColumn.setStyle("-fx-alignment: CENTER;");
+        actionColumn.setStyle("-fx-alignment: CENTER;");
+        idColumn.setCellFactory(column -> alignedTextCell(Pos.CENTER));
+        usernameColumn.setCellFactory(column -> alignedTextCell(Pos.CENTER_LEFT, "admin-text-left"));
+        emailColumn.setCellFactory(column -> alignedTextCell(Pos.CENTER_LEFT, "admin-text-left"));
+        roleColumn.setCellFactory(column -> alignedTextCell(Pos.CENTER));
 
         statusColumn.setCellValueFactory(cell -> new SimpleStringProperty(
                 cell.getValue().active() ? "● Hoạt động" : "🔒 Đã khóa"));
         statusColumn.setCellFactory(col -> new TableCell<>() {
+            {
+                setAlignment(Pos.CENTER);
+            }
+
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
+                getStyleClass().removeAll("status-active", "status-locked");
                 if (empty || item == null) {
                     setText(null);
-                    setStyle("");
                     return;
                 }
                 setText(item);
                 if (item.contains("Hoạt động")) {
-                    setStyle("-fx-text-fill: #16a34a; -fx-font-weight: bold;");
+                    getStyleClass().add("status-active");
                 } else {
-                    setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                    getStyleClass().add("status-locked");
                 }
             }
         });
@@ -112,8 +129,13 @@ public class AdminUserController {
         actionColumn.setCellFactory(col -> new TableCell<>() {
             private final Button toggleLockButton = new Button();
             private final HBox box = new HBox(toggleLockButton);
+            private final Label protectedLabel = new Label("—");
 
             {
+                setAlignment(Pos.CENTER);
+                box.setAlignment(Pos.CENTER);
+                protectedLabel.getStyleClass().add("admin-protected-label");
+                toggleLockButton.setMinWidth(84);
                 toggleLockButton.setOnAction(event -> {
                     UserSummaryDTO selected = getTableView().getItems().get(getIndex());
                     confirmAndToggleLock(selected);
@@ -131,7 +153,7 @@ public class AdminUserController {
                 boolean isProtected = "ADMIN".equalsIgnoreCase(row.role())
                         || (currentAdminId != null && currentAdminId.equals(row.userId()));
                 if (isProtected) {
-                    setGraphic(null);
+                    setGraphic(protectedLabel);
                     return;
                 }
 
@@ -148,18 +170,32 @@ public class AdminUserController {
         });
     }
 
+    private static TableCell<UserSummaryDTO, String> alignedTextCell(Pos alignment, String... styleClasses) {
+        return new TableCell<>() {
+            {
+                setAlignment(alignment);
+                getStyleClass().addAll(styleClasses);
+            }
+
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty ? null : item);
+            }
+        };
+    }
+
     private void loadUsers() {
-        statusLabel.setText("Đang tải danh sách tài khoản...");
         AuctionGateway.getInstance().requestUsers("").whenComplete((users, error) ->
                 Platform.runLater(() -> {
                     if (error != null) {
                         Throwable cause = error.getCause() == null ? error : error.getCause();
-                        statusLabel.setText("Lỗi tải danh sách tài khoản: " + cause.getMessage());
+                        showMessageDialog("Không thể tải danh sách tài khoản",
+                                cause.getMessage() == null ? "Đã xảy ra lỗi kết nối." : cause.getMessage());
                         return;
                     }
                     this.allUsers = users != null ? users : List.of();
                     applyFilters();
-                    statusLabel.setText("Đã tải " + allUsers.size() + " tài khoản từ máy chủ.");
                 }));
     }
 
@@ -175,10 +211,10 @@ public class AdminUserController {
                         || u.userId().toLowerCase(Locale.ROOT).contains(keyword)
                         || u.username().toLowerCase(Locale.ROOT).contains(keyword)
                         || u.email().toLowerCase(Locale.ROOT).contains(keyword))
-                .filter(u -> FILTER_ALL.equals(statusFilter)
+                .filter(u -> STATUS_FILTER_ALL.equals(statusFilter)
                         || (FILTER_ACTIVE.equals(statusFilter) && u.active())
                         || (FILTER_LOCKED.equals(statusFilter) && !u.active()))
-                .filter(u -> FILTER_ALL.equals(roleFilter)
+                .filter(u -> ROLE_FILTER_ALL.equals(roleFilter)
                         || roleFilter.equalsIgnoreCase(u.role()))
                 .toList();
 
@@ -192,19 +228,29 @@ public class AdminUserController {
         }
         boolean willLock = user.active();
         String actionName = willLock ? "Khóa" : "Mở khóa";
-
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        ButtonType cancelButton = new ButtonType("Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType confirmButton = new ButtonType(actionName, ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> confirm = new Dialog<>();
+        DialogStyler.apply(confirm, userTable);
+        confirm.getDialogPane().getStyleClass().add("admin-confirm-dialog");
         confirm.setTitle(actionName + " tài khoản");
-        confirm.setHeaderText(actionName + " tài khoản: " + user.username() + " (" + user.userId() + ")");
-        confirm.setContentText(willLock
-                ? "Tài khoản bị khóa sẽ không thể đăng nhập hoặc đặt giá. Bạn chắc chắn muốn khóa?"
-                : "Khôi phục quyền đăng nhập và hoạt động cho tài khoản này?");
+        confirm.setHeaderText(actionName + " tài khoản?");
+        Label accountLabel = new Label(user.username() + "  ·  " + user.userId());
+        accountLabel.getStyleClass().add("admin-confirm-account");
+        Label messageLabel = new Label(willLock
+                ? "Tài khoản sẽ không thể đăng nhập hoặc tham gia đặt giá."
+                : "Tài khoản sẽ được phép đăng nhập và hoạt động trở lại.");
+        messageLabel.setWrapText(true);
+        VBox content = new VBox(10, accountLabel, messageLabel);
+        content.getStyleClass().add("admin-confirm-content");
+        confirm.getDialogPane().setContent(content);
+        confirm.getDialogPane().getButtonTypes().setAll(cancelButton, confirmButton);
+        Node confirmNode = confirm.getDialogPane().lookupButton(confirmButton);
+        confirmNode.getStyleClass().add(willLock
+                ? "admin-confirm-destructive" : "admin-confirm-primary");
+        ((Button) confirmNode).setDefaultButton(true);
 
-        confirm.showAndWait().ifPresent(btn -> {
-            if (btn != ButtonType.OK) {
-                return;
-            }
-            statusLabel.setText("Đang xử lý yêu cầu " + actionName.toLowerCase(Locale.ROOT) + "...");
+        confirm.showAndWait().filter(confirmButton::equals).ifPresent(ignored -> {
             CompletionStage<RegisterResultDTO> actionStage = willLock
                     ? AuctionGateway.getInstance().lockUser(user.userId())
                     : AuctionGateway.getInstance().unlockUser(user.userId());
@@ -212,15 +258,33 @@ public class AdminUserController {
             actionStage.whenComplete((result, error) -> Platform.runLater(() -> {
                 if (error != null) {
                     Throwable cause = error.getCause() == null ? error : error.getCause();
-                    statusLabel.setText("Lỗi thao tác: " + cause.getMessage());
+                    showMessageDialog("Không thể " + actionName.toLowerCase(Locale.ROOT) + " tài khoản",
+                            cause.getMessage() == null ? "Đã xảy ra lỗi kết nối." : cause.getMessage());
                     return;
                 }
-                statusLabel.setText(result.message());
                 if (result.success()) {
                     loadUsers();
+                } else {
+                    showMessageDialog(actionName + " tài khoản không thành công", result.message());
                 }
             }));
         });
+    }
+
+    private void showMessageDialog(String title, String message) {
+        ButtonType closeButton = new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        DialogStyler.apply(dialog, userTable);
+        dialog.getDialogPane().getStyleClass().add("admin-confirm-dialog");
+        dialog.setTitle(title);
+        dialog.setHeaderText(title);
+        Label messageLabel = new Label(message);
+        messageLabel.setWrapText(true);
+        VBox content = new VBox(messageLabel);
+        content.getStyleClass().add("admin-confirm-content");
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getButtonTypes().setAll(closeButton);
+        dialog.showAndWait();
     }
 
     @FXML

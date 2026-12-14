@@ -6,33 +6,39 @@
 
 <BorderPane stylesheets="@styles.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.auction.app.client.controller.AdminUserController"
-            prefWidth="980" prefHeight="620">
+            prefWidth="980" prefHeight="620" styleClass="admin-users-view">
 
     <top>
-        <HBox spacing="12" alignment="CENTER_LEFT" styleClass="top-bar">
-            <Button text="← Quay lại sàn đấu giá" onAction="#handleBack" styleClass="btn-secondary"/>
-            <Label text="🛡 Quản lý tài khoản hệ thống" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
+        <HBox spacing="24" alignment="CENTER_LEFT" styleClass="top-bar admin-users-header">
+            <padding><Insets top="18" right="32" bottom="18" left="32"/></padding>
+            <Button text="← Quay lại sàn đấu giá" onAction="#handleBack"
+                    minHeight="42" styleClass="btn-secondary"/>
+            <Label text="Quản lý tài khoản hệ thống" styleClass="admin-users-title"/>
             <Region HBox.hgrow="ALWAYS"/>
-            <Button text="Tải lại danh sách" onAction="#handleRefresh" styleClass="btn-refresh"/>
+            <Button text="Tải lại danh sách" onAction="#handleRefresh"
+                    minHeight="42" styleClass="btn-refresh"/>
         </HBox>
     </top>
 
     <center>
-        <VBox spacing="12">
-            <padding><Insets top="15" right="20" bottom="15" left="20"/></padding>
+        <VBox spacing="14" styleClass="admin-users-content">
+            <padding><Insets top="22" right="30" bottom="24" left="30"/></padding>
 
             <!-- Thanh tìm kiếm, lọc trạng thái và thống kê nhanh -->
-            <HBox spacing="10" alignment="CENTER_LEFT">
+            <HBox spacing="16" alignment="CENTER_LEFT" styleClass="admin-users-filters">
                 <TextField fx:id="searchField"
                            promptText="Tìm theo mã ID, tên đăng nhập hoặc email..."
-                           HBox.hgrow="ALWAYS"/>
-                <ComboBox fx:id="statusFilterComboBox" prefWidth="170"/>
-                <ComboBox fx:id="roleFilterComboBox" prefWidth="150"/>
-                <Label fx:id="summaryCountLabel" text="Tổng: 0 tài khoản" style="-fx-font-weight: bold;"/>
+                           minHeight="38" prefHeight="38" maxHeight="38" HBox.hgrow="ALWAYS"/>
+                <ComboBox fx:id="roleFilterComboBox" prefWidth="150"
+                          minHeight="38" prefHeight="38" maxHeight="38"/>
+                <ComboBox fx:id="statusFilterComboBox" prefWidth="190"
+                          minHeight="38" prefHeight="38" maxHeight="38"/>
+                <Label fx:id="summaryCountLabel" text="Hiển thị: 0 / 0 tài khoản"
+                       minHeight="38" styleClass="admin-users-count"/>
             </HBox>
 
             <!-- Bảng danh sách tài khoản -->
-            <TableView fx:id="userTable" VBox.vgrow="ALWAYS" styleClass="table-view">
+            <TableView fx:id="userTable" VBox.vgrow="ALWAYS" styleClass="admin-users-table">
                 <columns>
                     <TableColumn fx:id="idColumn" text="Mã ID" prefWidth="110"/>
                     <TableColumn fx:id="usernameColumn" text="Tên đăng nhập" prefWidth="160"/>
@@ -47,10 +53,4 @@
             </TableView>
         </VBox>
     </center>
-
-    <bottom>
-        <HBox style="-fx-padding: 10 20; -fx-border-color: #cccccc; -fx-border-width: 1 0 0 0;">
-            <Label fx:id="statusLabel" text="Sẵn sàng."/>
-        </HBox>
-    </bottom>
 </BorderPane>
