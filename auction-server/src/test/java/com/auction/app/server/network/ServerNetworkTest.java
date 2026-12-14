@@ -1,43 +1,49 @@
 package com.auction.app.server.network;
 
+import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
-import com.auction.app.common.dto.BidRequestDTO;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
 import com.auction.app.server.service.AuctionManager;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerNetworkTest {
 
+    // Xác nhận server nhận yêu cầu LOGIN dạng JSON 1 dòng và phản hồi đúng JSON envelope LOGIN_RESULT.
     @Test
-    void acceptsSerializedLoginMessageAndReturnsResult() throws Exception {
+    void acceptsJsonLoginMessageAndReturnsJsonResult() throws Exception {
         try (ServerNetwork server = new ServerNetwork(0)) {
             server.start();
 
             try (Socket socket = new Socket("localhost", server.getPort())) {
-                ObjectOutputStream output =
-                        new ObjectOutputStream(socket.getOutputStream());
-                output.flush();
-                ObjectInputStream input =
-                        new ObjectInputStream(socket.getInputStream());
+                BufferedWriter output = new BufferedWriter(
+                        new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+                BufferedReader input = new BufferedReader(
+                        new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
-                output.writeObject(new NetworkMessage(
+                NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                         NetworkMessage.LOGIN, new LoginDTO("admin", "admin123")));
-                output.flush();
 
-                Object response = input.readObject();
-                assertTrue(response instanceof NetworkMessage);
-                NetworkMessage message = (NetworkMessage) response;
+                String rawJson = input.readLine();
+                assertNotNull(rawJson);
+                assertTrue(rawJson.startsWith("{\"type\":\"LOGIN_RESULT\""));
+
+                NetworkMessage message = NetworkMessageJsonCodec.decode(rawJson);
                 assertEquals(NetworkMessage.LOGIN_RESULT, message.getType());
                 assertEquals(new LoginResultDTO(true, "Đăng nhập thành công.", "admin-001", "ADMIN"),
                         message.getPayload());
@@ -51,19 +57,16 @@ class ServerNetworkTest {
             server.start();
 
             try (Socket socket = new Socket("localhost", server.getPort())) {
-                ObjectOutputStream output =
-                        new ObjectOutputStream(socket.getOutputStream());
-                output.flush();
-                ObjectInputStream input =
-                        new ObjectInputStream(socket.getInputStream());
+                BufferedWriter output = new BufferedWriter(
+                        new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+                BufferedReader input = new BufferedReader(
+                        new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
-                output.writeObject(new NetworkMessage(
+                NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
                         NetworkMessage.AUCTION_DETAIL, "non-existent-id"));
-                output.flush();
 
-                Object response = input.readObject();
-                assertTrue(response instanceof NetworkMessage);
-                NetworkMessage message = (NetworkMessage) response;
+                NetworkMessage message = NetworkMessageJsonCodec.readMessage(input);
+                assertNotNull(message);
                 assertEquals(NetworkMessage.ERROR, message.getType());
             }
         }
@@ -72,47 +75,43 @@ class ServerNetworkTest {
     @Test
     void defaultConstructorsShareAccountServiceWithClientHandlers() throws Exception {
         List<Supplier<ServerNetwork>> constructors = List.of(
-        () -> new ServerNetwork(0),
-        () -> new ServerNetwork(0, AuctionManager.getInstance()));
+                () -> new ServerNetwork(0),
+                () -> new ServerNetwork(0, AuctionManager.getInstance()));
 
         int index = 0;
         for (Supplier<ServerNetwork> constructor : constructors) {
             try (ServerNetwork server = constructor.get()) {
-        server.start();
-        try (Socket socket = new Socket("localhost", server.getPort())) {
-            ObjectOutputStream output =
-                    new ObjectOutputStream(socket.getOutputStream());
-            output.flush();
-            ObjectInputStream input =
-                    new ObjectInputStream(socket.getInputStream());
+                server.start();
+                try (Socket socket = new Socket("localhost", server.getPort())) {
+                    BufferedWriter output = new BufferedWriter(
+                            new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+                    BufferedReader input = new BufferedReader(
+                            new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
-            String username = "shared_account_" + index++;
-            output.writeObject(new NetworkMessage(
-                    NetworkMessage.REGISTER,
-                    new RegisterRequestDTO(
-                            username, username + "@test.com", "pass123", "BIDDER")));
-            output.flush();
-            NetworkMessage registerResponse = (NetworkMessage) input.readObject();
-            assertEquals(NetworkMessage.REGISTER_RESULT, registerResponse.getType());
-            assertTrue(((RegisterResultDTO) registerResponse.getPayload()).success());
+                    String username = "shared_account_" + index++;
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.REGISTER,
+                            new RegisterRequestDTO(
+                                    username, username + "@test.com", "pass123", "BIDDER")));
+                    NetworkMessage registerResponse = NetworkMessageJsonCodec.readMessage(input);
+                    assertEquals(NetworkMessage.REGISTER_RESULT, registerResponse.getType());
+                    assertTrue(((RegisterResultDTO) registerResponse.getPayload()).success());
 
-            output.writeObject(new NetworkMessage(
-                    NetworkMessage.LOGIN, new LoginDTO(username, "pass123")));
-            output.flush();
-            NetworkMessage loginResponse = (NetworkMessage) input.readObject();
-            LoginResultDTO login = (LoginResultDTO) loginResponse.getPayload();
-            assertEquals(NetworkMessage.LOGIN_RESULT, loginResponse.getType());
-            assertTrue(login.success());
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.LOGIN, new LoginDTO(username, "pass123")));
+                    NetworkMessage loginResponse = NetworkMessageJsonCodec.readMessage(input);
+                    LoginResultDTO login = (LoginResultDTO) loginResponse.getPayload();
+                    assertEquals(NetworkMessage.LOGIN_RESULT, loginResponse.getType());
+                    assertTrue(login.success());
 
-            output.writeObject(new NetworkMessage(
-                    NetworkMessage.PLACE_BID,
-                    new BidRequestDTO("missing-auction", login.userId(), 150.0)));
-            output.flush();
-            NetworkMessage bidResponse = (NetworkMessage) input.readObject();
-            assertEquals(NetworkMessage.ERROR, bidResponse.getType());
-            assertTrue(!String.valueOf(bidResponse.getPayload())
-                    .contains("cần đăng nhập"));
-        }
+                    NetworkMessageJsonCodec.writeMessage(output, new NetworkMessage(
+                            NetworkMessage.PLACE_BID,
+                            new BidRequestDTO("missing-auction", login.userId(), 150.0)));
+                    NetworkMessage bidResponse = NetworkMessageJsonCodec.readMessage(input);
+                    assertEquals(NetworkMessage.ERROR, bidResponse.getType());
+                    assertTrue(!String.valueOf(bidResponse.getPayload())
+                            .contains("cần đăng nhập"));
+                }
             }
         }
     }

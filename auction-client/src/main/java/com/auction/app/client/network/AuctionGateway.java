@@ -5,14 +5,18 @@ import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.AuctionEndDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
+import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
 import com.auction.app.common.dto.ProductDetailDTO;
 import com.auction.app.common.dto.ProductInputDTO;
 import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.dto.ProductUpdateDTO;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.dto.RegisterResultDTO;
+import com.auction.app.common.dto.UserSummaryDTO;
+
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -128,6 +132,46 @@ public final class AuctionGateway {
         return placeBid(new BidRequestDTO(auctionId, getCurrentUserId(), amount));
     }
 
+    // Mở phiên đấu giá mới cho sản phẩm thuộc sở hữu của Seller.
+    public CompletionStage<ProductResultDTO> createAuction(CreateAuctionRequestDTO request) {
+        Objects.requireNonNull(request, "request");
+        return enqueue(result -> session.createAuction(
+                request,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    // Gửi yêu cầu thanh toán phiên đấu giá mà người dùng hiện tại đã thắng.
+    public CompletionStage<PaymentResultDTO> payAuction(String auctionId) {
+        Objects.requireNonNull(auctionId, "auctionId");
+        return enqueue(result -> session.payAuction(
+                auctionId,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    // Tải toàn bộ danh sách tài khoản từ server (dành cho Admin).
+    public CompletionStage<List<UserSummaryDTO>> requestUsers() {
+        return requestUsers("REQUEST");
+    }
+
+    // Tải danh sách tài khoản có lọc theo từ khóa (dành cho Admin).
+    public CompletionStage<List<UserSummaryDTO>> requestUsers(String query) {
+        return enqueue(result -> session.requestUsers(
+                query,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    // Yêu cầu hủy một phiên đấu giá bất thường (chỉ dành cho Admin).
+    public CompletionStage<ProductResultDTO> cancelAuction(String auctionId) {
+        Objects.requireNonNull(auctionId, "auctionId");
+        return enqueue(result -> session.cancelAuction(
+                auctionId,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
     public Runnable onNewBid(Consumer<BidDTO> listener) {
         session.setBidConsumer(listener);
         return () -> session.setBidConsumer(null);
@@ -138,6 +182,7 @@ public final class AuctionGateway {
         return () -> session.setAuctionEndConsumer(null);
     }
 
+    // Đăng ký listener nhận tín hiệu làm mới danh sách phiên (AUCTION_LIST "REFRESH") từ server.
     public Runnable onAuctionListRefresh(Runnable listener) {
         session.setAuctionRefreshConsumer(listener);
         return () -> session.setAuctionRefreshConsumer(null);
@@ -186,6 +231,22 @@ public final class AuctionGateway {
                 ? "Yêu cầu tới máy chủ thất bại."
                 : message;
         result.completeExceptionally(new IOException(errorMessage));
+    }
+
+    public CompletionStage<RegisterResultDTO> lockUser(String targetUserOrUsername) {
+        Objects.requireNonNull(targetUserOrUsername, "targetUserOrUsername");
+        return enqueue(result -> session.lockUser(
+                targetUserOrUsername,
+                result::complete,
+                message -> completeWithError(result, message)));
+    }
+
+    public CompletionStage<RegisterResultDTO> unlockUser(String targetUserOrUsername) {
+        Objects.requireNonNull(targetUserOrUsername, "targetUserOrUsername");
+        return enqueue(result -> session.unlockUser(
+                targetUserOrUsername,
+                result::complete,
+                message -> completeWithError(result, message)));
     }
 
     @FunctionalInterface

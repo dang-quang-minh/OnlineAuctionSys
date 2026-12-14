@@ -8,6 +8,7 @@ import com.auction.app.common.model.user.Seller;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
@@ -40,12 +41,12 @@ public class Auction implements Serializable {
     // Thời điểm đóng phiên, có thể thay đổi khi nhận bid sát giờ.
     private Instant endsAt;
 
-    // Khóa giúp chống race condition và self-deadlock ở một số
-    // thuộc tính và phương thức
+    // Khóa riêng của mỗi phiên bảo vệ giá, lịch sử, hạn chót và trạng thái khi có nhiều client.
     private transient ReentrantLock lock = new ReentrantLock();
 
-    // Danh sách các lượt đặt giá của phiên (immutable)
+    // Lịch sử nội bộ được ghi dưới khóa. Bên đọc nhận bản sao qua getBidHistory hoặc snapshot.
     private final List<Bid> bids = new ArrayList<>();
+    // Một mã người dùng xuất hiện tối đa một lần, kể cả khi thao tác theo dõi được gửi lại.
     private Set<String> followerIds = new HashSet<>();
 
 
@@ -56,19 +57,33 @@ public class Auction implements Serializable {
     private void readObject(ObjectInputStream in)
             throws IOException, ClassNotFoundException {
         in.defaultReadObject();
+        // Snapshot tuần tự hóa của Java bỏ qua khóa transient. Tạo khóa mới sau khi đọc.
         this.lock = new ReentrantLock();
+        // Snapshot từ trước Week 15 có thể chưa chứa tập người theo dõi.
         if (followerIds == null) {
             followerIds = new HashSet<>();
         }
     }
 
+    // Sao chép toàn bộ trạng thái khả biến (endsAt, bids, followerIds, currentPrice, status) dưới khóa
+    // để bản ghi tuần tự hóa Java nhất quán kể cả khi có luồng đặt giá/theo dõi đồng thời.
+    @Serial
     private void writeObject(ObjectOutputStream out) throws IOException {
+        ObjectOutputStream.PutField fields = out.putFields();
+        fields.put("auctionId", auctionId);
+        fields.put("product", product);
+        fields.put("seller", seller);
         lock.lock();
         try {
-            out.defaultWriteObject();
+            fields.put("endsAt", endsAt);
+            fields.put("bids", new ArrayList<>(bids));
+            fields.put("followerIds", new HashSet<>(followerIds));
+            fields.put("currentPrice", currentPrice);
+            fields.put("status", status);
         } finally {
             lock.unlock();
         }
+        out.writeFields();
     }
 
     // Constructor nhập thông tin chung cho phiên đấu giá
@@ -143,7 +158,11 @@ public class Auction implements Serializable {
         }
     }
 
-    /** Chụp giá, hạn chót và lịch sử cùng một thời điểm cho màn chi tiết. */
+    /**
+     * Đọc giá, hạn chót, trạng thái và lịch sử trong cùng vùng khóa.
+     * Giá trong bản chụp khớp với lịch sử kể cả khi có bid đến đồng thời.
+     * {@code List.copyOf} bảo vệ danh sách nội bộ khi service chuyển dữ liệu sang DTO.
+     */
     public State snapshot() {
         lock.lock();
         try {
@@ -217,7 +236,10 @@ public class Auction implements Serializable {
         }
     }
 
-    /** Đóng phiên nếu hạn chót hiện tại đã tới, kể cả sau khi được gia hạn. */
+    /**
+     * Kiểm tra hạn hiện tại và đóng phiên trong cùng vùng khóa mà {@code placeBid} sử dụng.
+     * {@link ReentrantLock} cho phép luồng đã giữ khóa gọi lại {@link #finish()} dưới chính khóa đó.
+     */
     public boolean finishIfDue(Instant now) {
         lock.lock();
         try {
@@ -285,8 +307,8 @@ public class Auction implements Serializable {
     }
 
     /**
-     * Dùng đồng hồ của server để xét hạn nhận giá và ghi thời điểm bid.
-     * Bid hợp lệ trong 30 giây cuối cộng thêm 30 giây vào hạn hiện tại.
+     * Dùng cùng {@link Clock} với bộ lịch của server. Test có thể truyền đồng hồ kiểm soát được.
+     * Bid hợp lệ trong 30 giây cuối cộng 30 giây vào hạn chót để các bidder có thời gian phản hồi.
      */
     public Bid placeBid(double amount, String bidderId, Clock clock)
             throws AuctionClosedException, InvalidBidException {
@@ -296,17 +318,18 @@ public class Auction implements Serializable {
         if (bidderId.isBlank()) {
             throw new IllegalArgumentException("bidderId không được để trống.");
         }
-        // Khóa phương thức khi bắt đầu xét duyệt lần đặt giá
+        // Xét giá và ghi bid trong cùng vùng khóa để hai luồng luôn so với giá mới nhất.
         lock.lock();
         try {
 
-            // ném ra AuctionClosedException nếu phiên đấu giá đã đóng hoặc đã hết hạn
+            // Phiên cần ở trạng thái RUNNING và thời điểm nhận bid phải trước hạn.
             if (status != AuctionStatus.RUNNING) {
                 throw new AuctionClosedException(
                         auctionId,
                         status.name()
                 );
             }
+            // Lấy giờ khi đến lượt luồng giữ khóa. Dùng cùng mốc này trong lịch sử bid.
             Instant bidTime = clock.instant();
             if (!bidTime.isBefore(endsAt)) {
                 throw new AuctionClosedException(auctionId, "EXPIRED");
@@ -320,7 +343,7 @@ public class Auction implements Serializable {
             if (amount <= currentPrice) {
                 throw new InvalidBidException(currentPrice, amount);
             }
-            // Lần đặt giá đủ điều kiện sẽ được lưu vào danh sách các lần đặt giá
+            // Mọi điều kiện đã đạt. Gia hạn, ghi lịch sử và cập nhật giá dưới cùng khóa.
             Bid bid = new Bid(
                     UUID.randomUUID().toString(),
                     bidderId,
@@ -353,9 +376,65 @@ public class Auction implements Serializable {
         }
     }
 
+    /**
+     * Lấy mã định danh của người dùng đang giữ mức giá cao nhất hiện tại
+     * hoặc người thắng cuộc của phiên đấu giá.
+     *
+     * @return mã định danh người đặt giá thắng cuộc, hoặc {@code null} nếu phiên chưa có lượt đặt giá nào
+     */
     public String getWinnerBidderId() {
         return getWinningBid()
                 .map(Bid::getBidderId)
                 .orElse(null);
+    }
+
+    /**
+     * Khôi phục toàn bộ trạng thái của phiên đấu giá từ dữ liệu lưu trữ bền vững (SQLite).
+     * Phương thức ghi đè trực tiếp thời gian kết thúc, giá hiện tại, trạng thái phiên,
+     * lịch sử đặt giá và danh sách người theo dõi trong vùng khóa an toàn đa luồng.
+     *
+     * @param persistedEndsAt      thời điểm kết thúc phiên đã lưu trong cơ sở dữ liệu
+     * @param persistedCurrentPrice mức giá hiện tại đã lưu của phiên đấu giá
+     * @param persistedStatus      trạng thái hoạt động đã lưu của phiên đấu giá
+     * @param persistedBids        danh sách lịch sử các lượt đặt giá {@link Bid} đã lưu
+     * @param persistedFollowerIds tập hợp mã người dùng đang theo dõi phiên đấu giá
+     */
+    public void restoreFromPersistence(
+            Instant persistedEndsAt,
+            double persistedCurrentPrice,
+            AuctionStatus persistedStatus,
+            List<Bid> persistedBids,
+            Set<String> persistedFollowerIds) {
+        lock.lock();
+        try {
+            this.endsAt = Objects.requireNonNull(persistedEndsAt, "persistedEndsAt");
+            this.currentPrice = persistedCurrentPrice;
+            this.status = Objects.requireNonNull(persistedStatus, "persistedStatus");
+            this.bids.clear();
+            if (persistedBids != null) {
+                this.bids.addAll(persistedBids);
+            }
+            this.followerIds.clear();
+            if (persistedFollowerIds != null) {
+                this.followerIds.addAll(persistedFollowerIds);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Lấy bản sao bất biến chứa danh sách mã người dùng đang theo dõi phiên đấu giá.
+     * Thao tác được bảo vệ bởi khóa đồng thời để đảm bảo tính nhất quán dữ liệu.
+     *
+     * @return tập hợp chỉ đọc ({@link Set}) chứa các mã định danh người theo dõi phiên
+     */
+    public Set<String> getFollowerIds() {
+        lock.lock();
+        try {
+            return Set.copyOf(followerIds);
+        } finally {
+            lock.unlock();
+        }
     }
 }

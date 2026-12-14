@@ -12,6 +12,7 @@ public abstract class User implements Serializable {
     private final String username;
     private final String password;
     private final String email;
+    // volatile giúp luồng nhận bid thấy trạng thái do luồng admin khóa hoặc mở khóa.
     private volatile Boolean active = Boolean.TRUE;
 
     protected User(String id, String username, String password, String email) {
@@ -33,6 +34,10 @@ public abstract class User implements Serializable {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getPassword() {
+        return password;
     }
 
     public boolean isActive() {

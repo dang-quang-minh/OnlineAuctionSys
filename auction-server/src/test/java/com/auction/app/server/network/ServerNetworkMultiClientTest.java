@@ -6,19 +6,19 @@ import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionManager;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -26,6 +26,9 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -73,26 +76,29 @@ class ServerNetworkMultiClientTest {
         // Không đóng auctionManager.getInstance() để tránh ảnh hưởng test khác
     }
 
+    // Client kiểm thử giao tiếp qua JSON UTF-8 theo dòng (thay thế ObjectInputStream/ObjectOutputStream).
     static class TestClient implements AutoCloseable {
         final Socket socket;
-        final ObjectOutputStream out;
-        final ObjectInputStream in;
+        final BufferedWriter out;
+        final BufferedReader in;
         final BlockingQueue<NetworkMessage> inbox = new LinkedBlockingQueue<>();
         volatile boolean running = true;
 
         TestClient(int port) throws Exception {
             socket = new Socket("localhost", port);
-            out = new ObjectOutputStream(socket.getOutputStream());
-            out.flush();
-            in = new ObjectInputStream(socket.getInputStream());
+            out = new BufferedWriter(
+                    new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+            in = new BufferedReader(
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
             Thread reader = new Thread(() -> {
                 try {
                     while (running) {
-                        Object obj = in.readObject();
-                        if (obj instanceof NetworkMessage msg) {
-                            inbox.offer(msg);
+                        NetworkMessage msg = NetworkMessageJsonCodec.readMessage(in);
+                        if (msg == null) {
+                            break;
                         }
+                        inbox.offer(msg);
                     }
                 } catch (Exception ignored) {
                 }
@@ -102,8 +108,7 @@ class ServerNetworkMultiClientTest {
         }
 
         void send(NetworkMessage msg) throws Exception {
-            out.writeObject(msg);
-            out.flush();
+            NetworkMessageJsonCodec.writeMessage(out, msg);
         }
 
         NetworkMessage receive(long timeoutMs) throws InterruptedException {
