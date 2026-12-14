@@ -167,9 +167,9 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     /**
-     * Một thông báo NEW_BID khi thành công. Báo tải lại phiên khi hạn chót thay đổi.
-     * Không đọc bid cuối từ lịch sử vì bid khác có thể được nhận đồng thời.
-     * Lỗi từ model được truyền nguyên vẹn cho bên gọi, không phát event khi bid bị từ chối.
+     * Theo mẫu Observer, {@link AuctionManager} là Subject phát {@code NEW_BID} cho bên đăng ký.
+     * Mỗi sự kiện lấy từ chính bid mà model trả về. Khi hạn chót đổi, gửi tiếp {@code AUCTION_LIST}
+     * với payload {@code REFRESH} để client biết cần tải lại. Các nhánh lỗi dừng trước bước phát sự kiện.
      *
      * @throws InvalidBidException      nếu giá không hợp lệ
      * @throws AuctionClosedException   nếu phiên không nhận bid hoặc đã tới hạn
@@ -193,6 +193,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
         PendingEvent pending;
         boolean drain;
         synchronized (events) {
+            // Cùng khóa theo phiên với timer để xếp thông báo theo thứ tự biến đổi trạng thái.
             Instant previousDeadline = auction.getEndsAt();
             Bid bid = auction.placeBid(request.amount(), request.bidderId(), clock);
             result = new BidDTO(
@@ -208,7 +209,9 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     private static final class PendingEvent {
+        // NEW_BID và REFRESH của cùng một lần gia hạn được gửi liền theo thứ tự này.
         private final List<NetworkMessage> messages;
+        // Báo cho luồng đang chờ khi cả nhóm thông báo đã đi qua observer.
         private final CountDownLatch delivered = new CountDownLatch(1);
 
         private PendingEvent(NetworkMessage... messages) {
@@ -244,6 +247,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
                         }
                     }
                     try {
+                        // Gọi observer ngoài khóa hàng đợi vì callback có thể ghi dữ liệu hoặc gửi qua Socket.
                         next.messages.forEach(this::notifyObservers);
                     } finally {
                         next.delivered.countDown();
@@ -342,7 +346,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
             Instant now = clock.instant();
             if (!auction.finishIfDue(now)) {
                 if (auction.getStatus() == AuctionStatus.RUNNING) {
-                    // Giữ một lịch. Khi hạn cũ tới, kiểm tra lại hạn từ bid gần nhất.
+                    // Timer cũ là mốc kiểm tra. Phiên vẫn chạy thì lập lịch theo hạn mới từ model.
                     scheduleDeadlineCheck(auction, false);
                 }
                 return;
@@ -358,6 +362,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
     private void scheduleDeadlineCheck(Auction auction, boolean recheckOpenAuction) {
         synchronized (lifecycleLock) {
             if (!closed) {
+                // Đọc hạn và tính thời gian chờ sau khi lấy khóa vòng đời của bộ lịch.
                 long delay = recheckOpenAuction ? OPEN_RECHECK_DELAY_NANOS : delayUntil(auction.getEndsAt());
                 scheduler.schedule(() -> finishAuction(auction), delay, TimeUnit.NANOSECONDS);
             }
