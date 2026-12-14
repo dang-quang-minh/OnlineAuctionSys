@@ -159,22 +159,6 @@ public final class AuctionGateway {
                 message -> completeWithError(result, message)));
     }
 
-    public CompletionStage<RegisterResultDTO> lockUser(String username) {
-        Objects.requireNonNull(username, "username");
-        return enqueue(result -> session.lockUser(
-                username,
-                result::complete,
-                message -> completeWithError(result, message)));
-    }
-
-    public CompletionStage<RegisterResultDTO> unlockUser(String username) {
-        Objects.requireNonNull(username, "username");
-        return enqueue(result -> session.unlockUser(
-                username,
-                result::complete,
-                message -> completeWithError(result, message)));
-    }
-
     public CompletionStage<ProductResultDTO> cancelAuction(String auctionId) {
         Objects.requireNonNull(auctionId, "auctionId");
         return enqueue(result -> session.cancelAuction(
