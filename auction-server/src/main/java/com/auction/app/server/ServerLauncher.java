@@ -164,6 +164,7 @@ public final class ServerLauncher {
                 port,
                 auctionManager,
                 accountHandler,
+
                 productCatalogHandler,
                 accountService,
                 auctionCreator);

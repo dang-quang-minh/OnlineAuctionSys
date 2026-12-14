@@ -36,6 +36,7 @@ public final class ServerNetwork implements AutoCloseable {
     private final int requestedPort;
     private final AuctionManager auctionManager;
     private final AuctionHandler auctionHandler;
+    private final AccountHandler accountHandler;
     private final MessageDispatcher dispatcher;
     private final ProductCatalogHandler productCatalogHandler;
     private final AccountService accountService;
@@ -136,6 +137,7 @@ public final class ServerNetwork implements AutoCloseable {
         this.auctionHandler = new AuctionHandler(auctionManager);
         AccountHandler checkedAccountHandler =
                 Objects.requireNonNull(accountHandler, "accountHandler");
+        this.accountHandler = Objects.requireNonNull(accountHandler, "accountHandler");
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
@@ -146,9 +148,12 @@ public final class ServerNetwork implements AutoCloseable {
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
+<<<<<<< Updated upstream
         dispatcher.register(NetworkMessage.USER_LIST, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
+=======
+>>>>>>> Stashed changes
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
         dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
         dispatcher.register(NetworkMessage.AUCTION_CANCEL, this::handleCancelAuction);
@@ -204,6 +209,7 @@ public final class ServerNetwork implements AutoCloseable {
                         socket,
                         dispatcher,
                         auctionManager,
+                        accountHandler,
                         productCatalogHandler,
                         this::removeClient,
                         this::addClient,
