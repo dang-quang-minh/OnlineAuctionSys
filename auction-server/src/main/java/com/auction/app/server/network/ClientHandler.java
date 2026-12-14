@@ -275,6 +275,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
 
         try {
+            // Handler mạng đã xác thực seller và tra sản phẩm. Service thực thi việc tạo phiên.
             AuctionDTO auction = auctionHandler.createAuction(
                     new CreateAuctionRequestDTO(productId, durationMinutes), seller, product);
             String auctionId = auction.auctionId();

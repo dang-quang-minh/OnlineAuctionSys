@@ -41,12 +41,12 @@ public class Auction implements Serializable {
     // Thời điểm đóng phiên, có thể thay đổi khi nhận bid sát giờ.
     private Instant endsAt;
 
-    // Khóa giúp chống race condition và self-deadlock ở một số
-    // thuộc tính và phương thức
+    // Khóa riêng của mỗi phiên bảo vệ giá, lịch sử, hạn chót và trạng thái khi có nhiều client.
     private transient ReentrantLock lock = new ReentrantLock();
 
-    // Danh sách các lượt đặt giá của phiên (immutable)
+    // Lịch sử nội bộ được ghi dưới khóa. Bên đọc nhận bản sao qua getBidHistory hoặc snapshot.
     private final List<Bid> bids = new ArrayList<>();
+    // Một mã người dùng xuất hiện tối đa một lần, kể cả khi thao tác theo dõi được gửi lại.
     private Set<String> followerIds = new HashSet<>();
 
 
@@ -57,13 +57,16 @@ public class Auction implements Serializable {
     private void readObject(ObjectInputStream in)
             throws IOException, ClassNotFoundException {
         in.defaultReadObject();
+        // Snapshot tuần tự hóa của Java bỏ qua khóa transient. Tạo khóa mới sau khi đọc.
         this.lock = new ReentrantLock();
+        // Snapshot từ trước Week 15 có thể chưa chứa tập người theo dõi.
         if (followerIds == null) {
             followerIds = new HashSet<>();
         }
     }
 
     private void writeObject(ObjectOutputStream out) throws IOException {
+        // Giữ khóa suốt lần ghi snapshot Java để giá, bid và hạn chót thuộc cùng một thời điểm.
         lock.lock();
         try {
             out.defaultWriteObject();
@@ -162,7 +165,11 @@ public class Auction implements Serializable {
         }
     }
 
-    /** Chụp giá, hạn chót và lịch sử cùng một thời điểm cho màn chi tiết. */
+    /**
+     * Đọc giá, hạn chót, trạng thái và lịch sử trong cùng vùng khóa.
+     * Giá trong bản chụp khớp với lịch sử kể cả khi có bid đến đồng thời.
+     * {@code List.copyOf} bảo vệ danh sách nội bộ khi service chuyển dữ liệu sang DTO.
+     */
     public State snapshot() {
         lock.lock();
         try {
@@ -236,7 +243,10 @@ public class Auction implements Serializable {
         }
     }
 
-    /** Đóng phiên nếu hạn chót hiện tại đã tới, kể cả sau khi được gia hạn. */
+    /**
+     * Kiểm tra hạn hiện tại và đóng phiên trong cùng vùng khóa mà {@code placeBid} sử dụng.
+     * {@link ReentrantLock} cho phép luồng đã giữ khóa gọi lại {@link #finish()} dưới chính khóa đó.
+     */
     public boolean finishIfDue(Instant now) {
         lock.lock();
         try {
@@ -304,8 +314,8 @@ public class Auction implements Serializable {
     }
 
     /**
-     * Dùng đồng hồ của server để xét hạn nhận giá và ghi thời điểm bid.
-     * Bid hợp lệ trong 30 giây cuối cộng thêm 30 giây vào hạn hiện tại.
+     * Dùng cùng {@link Clock} với bộ lịch của server. Test có thể truyền đồng hồ kiểm soát được.
+     * Bid hợp lệ trong 30 giây cuối cộng 30 giây vào hạn chót để các bidder có thời gian phản hồi.
      */
     public Bid placeBid(double amount, String bidderId, Clock clock)
             throws AuctionClosedException, InvalidBidException {
@@ -315,17 +325,18 @@ public class Auction implements Serializable {
         if (bidderId.isBlank()) {
             throw new IllegalArgumentException("bidderId không được để trống.");
         }
-        // Khóa phương thức khi bắt đầu xét duyệt lần đặt giá
+        // Xét giá và ghi bid trong cùng vùng khóa để hai luồng luôn so với giá mới nhất.
         lock.lock();
         try {
 
-            // ném ra AuctionClosedException nếu phiên đấu giá đã đóng hoặc đã hết hạn
+            // Phiên cần ở trạng thái RUNNING và thời điểm nhận bid phải trước hạn.
             if (status != AuctionStatus.RUNNING) {
                 throw new AuctionClosedException(
                         auctionId,
                         status.name()
                 );
             }
+            // Lấy giờ khi đến lượt luồng giữ khóa. Dùng cùng mốc này trong lịch sử bid.
             Instant bidTime = clock.instant();
             if (!bidTime.isBefore(endsAt)) {
                 throw new AuctionClosedException(auctionId, "EXPIRED");
@@ -339,7 +350,7 @@ public class Auction implements Serializable {
             if (amount <= currentPrice) {
                 throw new InvalidBidException(currentPrice, amount);
             }
-            // Lần đặt giá đủ điều kiện sẽ được lưu vào danh sách các lần đặt giá
+            // Mọi điều kiện đã đạt. Gia hạn, ghi lịch sử và cập nhật giá dưới cùng khóa.
             Bid bid = new Bid(
                     UUID.randomUUID().toString(),
                     bidderId,
