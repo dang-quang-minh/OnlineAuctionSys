@@ -20,6 +20,10 @@ import com.auction.app.common.dto.RegisterResultDTO;
 import com.auction.app.common.dto.UserSummaryDTO;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
 import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -80,9 +84,29 @@ public final class ClientSession {
 
     public void connect() throws IOException {
         if (!network.isConnected()) {
-            String host = System.getProperty("auction.server.host", "localhost");
+            String host = System.getProperty("auction.server.host");
             int port = Integer.parseInt(
                     System.getProperty("auction.server.port", "5050"));
+
+            Path configPath = Path.of("server.properties");
+            if ((host == null || host.isBlank()) && Files.exists(configPath)) {
+                Properties props = new Properties();
+                try (InputStream in = Files.newInputStream(configPath)) {
+                    props.load(in);
+                    String configuredHost = props.getProperty("host");
+                    if (configuredHost != null && !configuredHost.isBlank()) {
+                        host = configuredHost.trim();
+                    }
+                    String configuredPort = props.getProperty("port");
+                    if (configuredPort != null && !configuredPort.isBlank()) {
+                        port = Integer.parseInt(configuredPort.trim());
+                    }
+                }
+            }
+
+            if (host == null || host.isBlank()) {
+                host = "localhost";
+            }
             network.connect(host, port);
         }
     }

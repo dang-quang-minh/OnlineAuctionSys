@@ -59,23 +59,31 @@ class AccountHandlerTest {
         service.register(new RegisterRequestDTO("target_user", "target@test.com", "pass123", "BIDDER"));
 
         // Khóa tài khoản hợp lệ -> trả USER_LOCK_RESULT(success=true) và đăng nhập sau đó phải thất bại
-        NetworkMessage lockRes = handler.handle(new NetworkMessage(NetworkMessage.USER_LOCK, "target_user"));
+        NetworkMessage lockRes = handler.handleAdminRequest(
+                new NetworkMessage(NetworkMessage.USER_LOCK, "target_user"),
+                "admin-1");
         assertEquals(NetworkMessage.USER_LOCK_RESULT, lockRes.getType());
         assertTrue(((RegisterResultDTO) lockRes.getPayload()).success());
         assertFalse(service.login(new LoginDTO("target_user", "pass123")).success());
 
         // Mở khóa tài khoản hợp lệ -> trả USER_UNLOCK_RESULT(success=true) và đăng nhập lại thành công
-        NetworkMessage unlockRes = handler.handle(new NetworkMessage(NetworkMessage.USER_UNLOCK, "target_user"));
+        NetworkMessage unlockRes = handler.handleAdminRequest(
+                new NetworkMessage(NetworkMessage.USER_UNLOCK, "target_user"),
+                "admin-1");
         assertEquals(NetworkMessage.USER_UNLOCK_RESULT, unlockRes.getType());
         assertTrue(((RegisterResultDTO) unlockRes.getPayload()).success());
         assertTrue(service.login(new LoginDTO("target_user", "pass123")).success());
 
         // Thử khóa/mở khóa tài khoản không tồn tại -> trả success=false
-        NetworkMessage missingLock = handler.handle(new NetworkMessage(NetworkMessage.USER_LOCK, "no_such_user"));
+        NetworkMessage missingLock = handler.handleAdminRequest(
+                new NetworkMessage(NetworkMessage.USER_LOCK, "no_such_user"),
+                "admin-1");
         assertEquals(NetworkMessage.USER_LOCK_RESULT, missingLock.getType());
         assertFalse(((RegisterResultDTO) missingLock.getPayload()).success());
 
-        NetworkMessage missingUnlock = handler.handle(new NetworkMessage(NetworkMessage.USER_UNLOCK, "no_such_user"));
+        NetworkMessage missingUnlock = handler.handleAdminRequest(
+                new NetworkMessage(NetworkMessage.USER_UNLOCK, "no_such_user"),
+                "admin-1");
         assertEquals(NetworkMessage.USER_UNLOCK_RESULT, missingUnlock.getType());
         assertFalse(((RegisterResultDTO) missingUnlock.getPayload()).success());
 

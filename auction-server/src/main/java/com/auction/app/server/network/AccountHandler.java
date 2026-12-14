@@ -45,9 +45,6 @@ public class AccountHandler {
         return switch (message.getType()) {
             case NetworkMessage.LOGIN -> handleLogin(message);
             case NetworkMessage.REGISTER -> handleRegister(message);
-            case NetworkMessage.USER_LIST -> handleListUsers(message);
-            case NetworkMessage.USER_LOCK -> handleLockUser(message, null);
-            case NetworkMessage.USER_UNLOCK -> handleUnlockUser(message, null);
             default -> new NetworkMessage(
                     NetworkMessage.ERROR, "Loại thông điệp tài khoản không hỗ trợ: " + message.getType());
         };

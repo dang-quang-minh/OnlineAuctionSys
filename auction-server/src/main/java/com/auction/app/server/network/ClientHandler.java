@@ -41,6 +41,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private final MessageDispatcher dispatcher;
     private final AuctionManager auctionManager;
     private final AuctionHandler auctionHandler;
+    private final AccountHandler accountHandler;
     private final ProductCatalogHandler productCatalogHandler;
     private final Consumer<Auction> auctionCreator;
     private final Consumer<ClientHandler> onClose;
@@ -56,7 +57,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
     ClientHandler(
             Socket socket,
             MessageDispatcher dispatcher,
-            AuctionManager auctionManager,
+            AuctionManager auctionManager, AccountHandler accountHandler,
             ProductCatalogHandler productCatalogHandler,
             Consumer<ClientHandler> onClose,
             Consumer<ClientHandler> onReady,
@@ -66,6 +67,7 @@ final class ClientHandler implements Runnable, AutoCloseable {
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
         this.auctionHandler = new AuctionHandler(auctionManager);
+        this.accountHandler = accountHandler;
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
@@ -340,7 +342,13 @@ final class ClientHandler implements Runnable, AutoCloseable {
             sendError("Chỉ quản trị viên (ADMIN) mới có quyền thực hiện thao tác này.");
             return;
         }
-        NetworkMessage response = dispatcher.dispatch(message);
+        NetworkMessage response = switch (message.getType()) {
+            case NetworkMessage.USER_LIST,
+                 NetworkMessage.USER_LOCK,
+                 NetworkMessage.USER_UNLOCK ->
+                    accountHandler.handleAdminRequest(message, currentUser.getId());
+            default -> dispatcher.dispatch(message);
+        };;
         if (response != null) {
             send(response);
         }
