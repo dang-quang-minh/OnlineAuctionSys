@@ -709,6 +709,19 @@
     -fx-text-fill: #f5eee6;
 }
 
+.dark-theme.login-view .check-box {
+    -fx-text-fill: #e2e8f0;
+}
+
+.dark-theme.login-view .check-box .box {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #64748b;
+}
+
+.dark-theme.login-view .check-box:selected .mark {
+    -fx-background-color: #f8fafc;
+}
+
 .dark-theme.login-view .text-muted {
     -fx-text-fill: #c3b5a8;
 }
@@ -1424,6 +1437,139 @@
     -fx-text-fill: #ffffff;
 }
 
+.main-page-view .table-view .table-cell {
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 8 12;
+}
+
+.light-theme.main-page-view .table-view .table-cell {
+    -fx-border-color: transparent transparent #e2e8f0 transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-cell {
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.main-page-view .table-view .table-row-cell:empty .table-cell {
+    -fx-border-color: transparent;
+}
+
+.main-page-view .table-view .column-header {
+    -fx-padding: 10 16;
+}
+
+.main-page-view .table-column-heading {
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 0 0 0 16;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.main-page-view .table-column-heading {
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.main-page-view {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.main-page-view .top-bar {
+    -fx-background-color: #0f172a;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.main-page-view .table-view {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.main-page-view .table-view .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:odd {
+    -fx-background-color: #1b2638;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:hover {
+    -fx-background-color: #263449;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:selected {
+    -fx-background-color: #334155;
+}
+
+.dark-theme.main-page-view .text-field {
+    -fx-background-color: #1e293b;
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.main-page-view .filter-tab {
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.main-page-view .filter-tab:hover {
+    -fx-background-color: #1e293b;
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.main-page-view .table-view .column-header-background {
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:empty,
+.dark-theme.main-page-view .table-view .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.auction-room-view .bid-history-table {
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-border-width: 1.5px;
+    -fx-table-cell-border-color: transparent;
+}
+
+.auction-room-view .bid-history-table .column-header-background {
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+}
+
+.auction-room-view .bid-history-table .table-cell {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-insets: 0;
+}
+
+.auction-room-view .bid-history-table .table-row-cell {
+    -fx-border-width: 0 0 1 0;
+    -fx-background-insets: 0;
+}
+
+.light-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-border-color: transparent transparent #e7d9c7 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-border-color: transparent transparent #594637 transparent;
+}
+
+.auction-room-view .bid-history-table .table-row-cell:empty,
+.auction-room-view .bid-history-table .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
 .main-page-view .status-toast {
     -fx-pref-width: 420px;
     -fx-max-width: 520px;
@@ -1995,4 +2141,205 @@
     -fx-border-color: #514840;
     -fx-text-fill: #a8a29e;
     -fx-effect: none;
+}
+
+.dark-theme.auction-room-view {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.auction-room-view .info-card,
+.dark-theme.auction-room-view .stat-card,
+.dark-theme.auction-room-view .bid-history-panel,
+.dark-theme.auction-room-view .bid-entry-card,
+.dark-theme.auction-room-view .auction-result-card,
+.dark-theme.auction-room-view .price-chart-panel {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.auction-room-view .bid-history-table {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header {
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:odd {
+    -fx-background-color: #1b2638;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:hover {
+    -fx-background-color: #263449;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-cell {
+    -fx-border-width: 0;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:empty,
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row {
+    -fx-background-color: #334155;
+    -fx-background-insets: 4 4 0 4;
+    -fx-background-radius: 8px 8px 0 0;
+    -fx-border-color: transparent transparent #475569 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row .table-cell {
+    -fx-text-fill: #fde68a;
+}
+
+.dark-theme.auction-room-view .text-field {
+    -fx-background-color: #1e293b;
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.auction-room-view .btn-secondary {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.auction-room-view .btn-secondary:hover {
+    -fx-background-color: #334155;
+    -fx-border-color: #475569;
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.auction-room-view .live-indicator-ended {
+    -fx-background-color: #334155;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.auction-room-view .btn-gold:disabled {
+    -fx-background-color: #334155;
+    -fx-border-color: #475569;
+    -fx-text-fill: #94a3b8;
+}
+
+.dark-theme.auction-room-view .price-chart .chart-vertical-grid-lines,
+.dark-theme.auction-room-view .price-chart .chart-horizontal-grid-lines {
+    -fx-stroke: #334155;
+}
+
+.dark-theme.auction-room-view .price-chart .chart-line-symbol {
+    -fx-background-color: #ff8a68, #1e293b;
+}
+
+.dark-theme.auction-room-view .price-chart .axis {
+    -fx-tick-label-fill: #cbd5e1;
+}
+
+.dark-theme.auction-room-view .bid-history-table {
+    -fx-background-color: #0f172a;
+    -fx-border-color: #334155;
+    -fx-table-cell-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header,
+.dark-theme.auction-room-view .bid-history-table .filler {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header .label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-weight: 700;
+}
+
+.dark-theme.auction-room-view .bid-history-table .virtual-flow,
+.dark-theme.auction-room-view .bid-history-table .virtual-flow .clipped-container,
+.dark-theme.auction-room-view .bid-history-table .virtual-flow .sheet {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-insets: 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:odd {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-cell {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row {
+    -fx-background-color: #1e3a8a;
+    -fx-background-insets: 4 4 0 4;
+    -fx-background-radius: 8px 8px 0 0;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row .table-cell {
+    -fx-text-fill: #fb923c;
+    -fx-font-weight: 700;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar:vertical,
+.dark-theme.auction-room-view .bid-history-table .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .track {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .thumb {
+    -fx-background-color: #334155;
+    -fx-background-radius: 8px;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .increment-button,
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .increment-arrow,
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .decrement-arrow {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
 }

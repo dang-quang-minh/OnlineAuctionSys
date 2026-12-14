@@ -31,8 +31,8 @@
             <Region HBox.hgrow="ALWAYS" />
 
             <!-- Nút chuyển giao diện -->
-            <Button mnemonicParsing="false" onAction="#handleToggleTheme"
-                    styleClass="btn-theme-toggle" text="◐" accessibleText="Chuyển giao diện">
+            <Button fx:id="themeToggleButton" mnemonicParsing="false" onAction="#handleToggleTheme"
+                    styleClass="btn-theme-toggle" text="☼" accessibleText="Chuyển giao diện">
                 <tooltip><Tooltip text="Chuyển giao diện sáng/tối" /></tooltip>
             </Button>
 
@@ -79,14 +79,14 @@
 
                 <TableView fx:id="auctionTable" VBox.vgrow="ALWAYS" styleClass="table-view">
                     <columns>
-                        <TableColumn fx:id="productColumn" minWidth="200.0" prefWidth="330.0"
+                        <TableColumn fx:id="productColumn" minWidth="200.0" prefWidth="305.0"
                                      text="SẢN PHẨM">
                             <cellValueFactory><PropertyValueFactory property="productName" /></cellValueFactory>
                         </TableColumn>
                         <TableColumn minWidth="120.0" prefWidth="155.0" text="GIÁ HIỆN TẠI">
                             <cellValueFactory><PropertyValueFactory property="currentPrice" /></cellValueFactory>
                         </TableColumn>
-                        <TableColumn minWidth="75.0" prefWidth="95.0" text="LƯỢT TRẢ">
+                        <TableColumn minWidth="95.0" prefWidth="120.0" text="LƯỢT TRẢ">
                             <cellValueFactory><PropertyValueFactory property="bidCount" /></cellValueFactory>
                         </TableColumn>
                         <TableColumn minWidth="145.0" prefWidth="185.0" text="KẾT THÚC">

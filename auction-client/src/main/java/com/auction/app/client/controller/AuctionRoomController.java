@@ -21,6 +21,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.chart.LineChart;
 import javafx.scene.chart.NumberAxis;
@@ -34,8 +35,16 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.layout.Border;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.ClosePath;
+import javafx.scene.shape.HLineTo;
+import javafx.scene.shape.MoveTo;
+import javafx.scene.shape.Path;
+import javafx.scene.shape.QuadCurveTo;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.VLineTo;
 import javafx.util.Duration;
 
 /** Controller for one auction room. */
@@ -87,10 +96,31 @@ public class AuctionRoomController {
     private void initialize() {
         configurePriceChart();
         if (bidHistoryTable != null) {
+            timeColumn.setStyle("-fx-alignment: CENTER;");
+            bidderColumn.setStyle("-fx-alignment: CENTER;");
+            amountColumn.setStyle("-fx-alignment: CENTER;");
+
+            Rectangle tableClip = new Rectangle();
+            tableClip.widthProperty().bind(bidHistoryTable.widthProperty());
+            tableClip.heightProperty().bind(bidHistoryTable.heightProperty());
+            tableClip.setArcWidth(28);
+            tableClip.setArcHeight(28);
+            bidHistoryTable.setClip(tableClip);
+            bidHistoryTable.skinProperty().addListener((observable, oldSkin, newSkin) ->
+                    Platform.runLater(this::clipBidHistoryHeader));
+            Platform.runLater(this::clipBidHistoryHeader);
+
             timeColumn.setCellValueFactory(new PropertyValueFactory<>("time"));
             bidderColumn.setCellValueFactory(new PropertyValueFactory<>("bidderId"));
             amountColumn.setCellValueFactory(new PropertyValueFactory<>("amount"));
+            timeColumn.setCellFactory(column -> borderlessBidCell());
+            bidderColumn.setCellFactory(column -> borderlessBidCell());
             amountColumn.setCellFactory(column -> new TableCell<>() {
+                {
+                    setAlignment(Pos.CENTER);
+                    setBorder(Border.EMPTY);
+                }
+
                 @Override
                 protected void updateItem(String amount, boolean empty) {
                     super.updateItem(amount, empty);
@@ -116,6 +146,55 @@ public class AuctionRoomController {
             });
             bidHistoryTable.setItems(bidHistoryList);
         }
+    }
+
+    private static <T> TableCell<BidEntry, T> borderlessBidCell() {
+        return new TableCell<>() {
+            {
+                setAlignment(Pos.CENTER);
+                setBorder(Border.EMPTY);
+            }
+
+            @Override
+            protected void updateItem(T item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : item.toString());
+            }
+        };
+    }
+
+    private void clipBidHistoryHeader() {
+        Node header = bidHistoryTable.lookup(".column-header-background");
+        if (header == null) {
+            return;
+        }
+
+        double radius = 18;
+        HLineTo topEdge = new HLineTo();
+        topEdge.xProperty().bind(header.layoutBoundsProperty().map(bounds ->
+                Math.max(radius, bounds.getWidth() - radius)));
+
+        QuadCurveTo topRight = new QuadCurveTo();
+        topRight.controlXProperty().bind(header.layoutBoundsProperty().map(bounds -> bounds.getWidth()));
+        topRight.setControlY(0);
+        topRight.xProperty().bind(header.layoutBoundsProperty().map(bounds -> bounds.getWidth()));
+        topRight.setY(radius);
+
+        VLineTo rightEdge = new VLineTo();
+        rightEdge.yProperty().bind(header.layoutBoundsProperty().map(bounds -> bounds.getHeight()));
+
+        VLineTo leftEdge = new VLineTo(radius);
+        QuadCurveTo topLeft = new QuadCurveTo(0, 0, radius, 0);
+        Path headerClip = new Path(
+                new MoveTo(radius, 0),
+                topEdge,
+                topRight,
+                rightEdge,
+                new HLineTo(0),
+                leftEdge,
+                topLeft,
+                new ClosePath());
+        header.setClip(headerClip);
     }
 
     public void openAuction(AuctionViewData selectedAuction, double currentPrice) {

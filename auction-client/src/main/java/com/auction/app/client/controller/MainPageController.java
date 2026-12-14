@@ -12,6 +12,8 @@ import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -28,6 +30,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
@@ -61,6 +64,8 @@ public class MainPageController {
     @FXML
     private Label messageLabel;
     @FXML
+    private Button themeToggleButton;
+    @FXML
     private Button allAuctionsTab;
     @FXML
     private Button liveAuctionsTab;
@@ -77,6 +82,7 @@ public class MainPageController {
 
     @FXML
     private void initialize() {
+        updateThemeToggleIcon();
         String username = AuctionGateway.getInstance().getCurrentUsername();
         String role = AuctionGateway.getInstance().getCurrentUserRole();
         if (role != null) {
@@ -111,16 +117,40 @@ public class MainPageController {
             searchField.textProperty().addListener((obs, oldVal, newVal) -> filterAuctions(newVal));
         }
 
+        auctionTable.getColumns().get(0).setStyle("-fx-alignment: CENTER-LEFT;");
+        auctionTable.getColumns().get(1).setStyle("-fx-alignment: CENTER;");
+        auctionTable.getColumns().get(2).setStyle("-fx-alignment: CENTER;");
+        auctionTable.getColumns().get(3).setStyle("-fx-alignment: CENTER;");
+        statusColumn.setStyle("-fx-alignment: CENTER;");
+        actionColumn.setStyle("-fx-alignment: CENTER;");
+
+        Label productHeading = new Label("SẢN PHẨM");
+        productHeading.getStyleClass().add("table-column-heading");
+        productHeading.setAlignment(Pos.CENTER_LEFT);
+        productHeading.setMaxWidth(Double.MAX_VALUE);
+        productHeading.prefWidthProperty().bind(productColumn.widthProperty().subtract(32));
+        productColumn.setGraphic(productHeading);
+        productColumn.setText(null);
+
+        Rectangle tableClip = new Rectangle();
+        tableClip.widthProperty().bind(auctionTable.widthProperty());
+        tableClip.heightProperty().bind(auctionTable.heightProperty());
+        tableClip.setArcWidth(36);
+        tableClip.setArcHeight(36);
+        auctionTable.setClip(tableClip);
+
         productColumn.setCellFactory(column -> new TableCell<>() {
             private final Label nameLabel = new Label();
             private final Label idLabel = new Label();
-            private final VBox content = new VBox(3, nameLabel, idLabel);
+            private final VBox content = new VBox(6, nameLabel, idLabel);
 
             {
                 nameLabel.getStyleClass().add("auction-product-name");
                 nameLabel.setMaxWidth(Double.MAX_VALUE);
                 nameLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
                 idLabel.getStyleClass().add("auction-product-id");
+                setAlignment(Pos.CENTER_LEFT);
+                setPadding(new Insets(8, 16, 8, 16));
             }
 
             @Override
@@ -144,6 +174,7 @@ public class MainPageController {
 
             {
                 badge.getStyleClass().add("auction-status-badge");
+                setAlignment(Pos.CENTER);
             }
 
             @Override
@@ -182,6 +213,9 @@ public class MainPageController {
             private final HBox container = new HBox(8, viewButton);
 
             {
+                container.setAlignment(Pos.CENTER);
+                container.setMaxWidth(Double.MAX_VALUE);
+                setAlignment(Pos.CENTER);
                 viewButton.setMinWidth(64);
                 payRowButton.setMinWidth(78);
                 cancelButton.setMinWidth(64);
@@ -275,6 +309,14 @@ public class MainPageController {
     @FXML
     private void handleToggleTheme(ActionEvent event) {
         com.auction.app.client.view.ThemeManager.toggleTheme(((Node) event.getSource()).getScene());
+        updateThemeToggleIcon();
+    }
+
+    private void updateThemeToggleIcon() {
+        if (themeToggleButton != null) {
+            themeToggleButton.setText(
+                    com.auction.app.client.view.ThemeManager.isDarkMode() ? "☾" : "☼");
+        }
     }
 
     private void refreshAuctions() {
