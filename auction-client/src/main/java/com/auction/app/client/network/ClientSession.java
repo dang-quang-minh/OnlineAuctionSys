@@ -648,15 +648,4 @@ public final class ClientSession {
                 NetworkMessage.AUCTION_CANCEL_RESULT,
                 onError);
     }
-
-    public void requestUsers(
-            String keyword,
-            Consumer<List<UserSummaryDTO>> onSuccess,
-            Consumer<String> onError) throws IOException {
-        this.userListConsumer = onSuccess;
-        sendRequest(
-                new NetworkMessage(NetworkMessage.USER_LIST, keyword == null ? "" : keyword),
-                NetworkMessage.USER_LIST_RESULT,
-                onError);
-    }
 }
