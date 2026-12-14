@@ -2742,3 +2742,38 @@
     -fx-background-color: transparent;
     -fx-padding: 0;
 }
+
+/* ==========================================================================
+   SỬA MÀU DANH SÁCH XỔ XUỐNG CỦA COMBO-BOX (TRÁNH CHỮ TRẮNG TRÊN NỀN TRẮNG)
+   ========================================================================== */
+.light-theme .combo-box-popup .list-view {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #e7d9c7;
+}
+
+.light-theme .combo-box-popup .list-view .list-cell {
+    -fx-background-color: #fffefd;
+    -fx-text-fill: #292524;
+}
+
+.light-theme .combo-box-popup .list-view .list-cell:filled:hover,
+.light-theme .combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: #ffedd5;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme .combo-box-popup .list-view {
+    -fx-background-color: #211a15;
+    -fx-border-color: #594637;
+}
+
+.dark-theme .combo-box-popup .list-view .list-cell {
+    -fx-background-color: #211a15;
+    -fx-text-fill: #fff7ed;
+}
+
+.dark-theme .combo-box-popup .list-view .list-cell:filled:hover,
+.dark-theme .combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: #ff6b4a;
+    -fx-text-fill: #ffffff;
+}

@@ -212,4 +212,68 @@ class AuctionTest {
 
         assertEquals(AuctionStatus.RUNNING, auction.getStatus());
     }
+
+    // Kiểm thử đa luồng: 2 người cùng đặt 1 mức giá tại 1 thời điểm, chỉ 1 người thành công (tránh lost update).
+    @Test
+    void shouldHandleConcurrentBidsSafelyWithoutLostUpdate() throws Exception {
+        auction.start();
+        int threadCount = 2;
+        java.util.concurrent.ExecutorService executor =
+                java.util.concurrent.Executors.newFixedThreadPool(threadCount);
+        java.util.concurrent.CountDownLatch startGate = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch doneGate = new java.util.concurrent.CountDownLatch(threadCount);
+        java.util.concurrent.atomic.AtomicInteger successCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        // Cho 2 luồng cùng đặt đúng một mức giá vào cùng một thời điểm
+        for (int i = 0; i < threadCount; i++) {
+            final String bidderId = "USER_" + i;
+            executor.submit(() -> {
+                try {
+                    startGate.await();
+                    auction.placeBid(1_500_000, bidderId);
+                    successCount.incrementAndGet();
+                } catch (Exception ignored) {
+                    // luồng đến sau sẽ bị từ chối với InvalidBidException
+                } finally {
+                    doneGate.countDown();
+                }
+            });
+        }
+
+        startGate.countDown(); // Mở cổng cho cả 2 luồng chạy đồng loạt
+        doneGate.await();
+        executor.shutdown();
+
+        assertEquals(1, successCount.get());
+        assertEquals(1_500_000.0, auction.getCurrentPrice(), 0.0);
+        assertEquals(1, auction.getBidHistory().size());
+    }
+
+    // Từ chối khởi tạo phiên đấu giá nếu thời gian kết thúc nằm ở quá khứ.
+    @Test
+    void shouldRejectCreatingAuctionWithPastEndTime() {
+        Product product = new Art("P002", "S001", "Tranh", 1_000_000, "SonMai");
+        Seller seller = new Seller("S001", "NguyenVanA", "NVA001", "a@gmail.com");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new Auction("AUC002", product, seller, Instant.now().minusSeconds(10))
+        );
+    }
+
+    // Kiểm thử Anti-sniping: tự động gia hạn thời gian kết thúc khi có người đặt giá ở những giây cuối.
+    @Test
+    void shouldExtendEndTimeWhenBidPlacedNearDeadline() throws Exception {
+        Product product = new Art("P003", "S001", "DongHo", 1_000_000, "Rolex");
+        Seller seller = new Seller("S001", "NguyenVanA", "NVA001", "a@gmail.com");
+        // Phiên chỉ còn 5 giây là kết thúc
+        Instant originalEnd = Instant.now().plusSeconds(5);
+        Auction nearEndAuction = new Auction("AUC003", product, seller, originalEnd);
+        nearEndAuction.start();
+
+        nearEndAuction.placeBid(1_200_000, "USER001");
+
+        assertTrue(nearEndAuction.getEndsAt().isAfter(originalEnd));
+    }
 }
