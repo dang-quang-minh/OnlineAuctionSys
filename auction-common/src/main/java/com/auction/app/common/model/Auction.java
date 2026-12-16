@@ -183,15 +183,16 @@ public class Auction {
         }
     }
 
-    // Phương thức đóng phiên đấu giá
-    // (cần xem lại luồng chương trình)
+    // Phương thức đóng phiên đấu giá:
+    // - Nếu không có lượt đặt giá nào -> tự động chuyển thành CANCELED.
+    // - Nếu có ít nhất 1 lượt đặt giá -> chuyển thành FINISHED để chờ người thắng thanh toán.
     public void finish() {
         lock.lock();
         try {
             if (status != AuctionStatus.RUNNING) {
                 throw new IllegalStateException("Chỉ phiên RUNNING mới có thể kết thúc.");
             }
-            status = AuctionStatus.FINISHED;
+            status = bids.isEmpty() ? AuctionStatus.CANCELED : AuctionStatus.FINISHED;
         } finally {
             lock.unlock();
         }

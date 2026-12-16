@@ -102,8 +102,15 @@ public final class AuctionHandler {
         }
         String auctionId = "AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         Auction auction = new Auction(auctionId, product, seller, endsAt);
-        auction.start();
-        auctionRegistrar.accept(auction);
+
+        synchronized (manager) {
+            // Cấm mở phiên mới nếu sản phẩm đang được đấu giá hoặc đã bán thành công ở phiên trước
+            if (manager.isProductUnavailableForAuction(productId)) {
+                throw new IllegalStateException("Sản phẩm này đang được đấu giá hoặc đã có người thắng ở phiên trước.");
+            }
+            auction.start();
+            auctionRegistrar.accept(auction);
+        }
         // Báo tải lại sau khi phiên đã được đăng ký và có lịch đóng để observer đọc được phiên mới.
         manager.notifyObservers(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
         return summary(auction, auction.snapshot());
@@ -157,7 +164,7 @@ public final class AuctionHandler {
 
     private static AuctionDTO summary(Auction auction, Auction.State state) {
         return new AuctionDTO(auction.getAuctionId(), auction.getProduct().getName(), state.currentPrice(),
-                state.status(), state.endsAt(), state.winnerBidderId());
+                state.status(), state.endsAt(), state.winnerBidderId(), state.bids().size());
     }
 
     private static void requireUserId(String userId) {

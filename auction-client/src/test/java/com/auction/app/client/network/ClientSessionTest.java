@@ -38,6 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientSessionTest {
 
+    // Test 1: Xác minh gói tin Broadcast AUCTION_LIST("REFRESH") chỉ kích hoạt thông báo làm mới UI,
+    // không bị hiểu nhầm là phản hồi lỗi cho AUCTION_LIST
+    // và không làm ảnh hưởng đến gói tin AUCTION_CANCEL đang chờ phản hồi ngay sau đó.
     @Test
     void treatsAuctionRefreshBroadcastAsNotificationNotInvalidListResponse() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -83,6 +86,8 @@ class ClientSessionTest {
         }
     }
 
+    // Test 2: Xác minh luồng tạo phiên đấu giá mới (CREATE_AUCTION -> CREATE_AUCTION_RESULT)
+    // truyền đúng DTO qua JSON và trả kết quả về callback.
     @Test
     void deliversCreateAuctionResponseToCaller() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -121,6 +126,7 @@ class ClientSessionTest {
         }
     }
 
+    // Test 3: Kiểm tra việc giải mã (deserialization) đối tượng lồng nhau phức tạp AuctionDetailDTO.
     @Test
     void sendsAuctionDetailThroughClientNetworkAndReceivesResponse() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -153,6 +159,8 @@ class ClientSessionTest {
         }
     }
 
+    // Test 4: Xác minh luồng gửi thông tin đăng nhập (LoginDTO)
+    // và nhận phản hồi LoginResultDTO qua kết nối Socket thật.
     @Test
     void sendsLoginThroughClientNetworkAndReceivesServerResponse() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -183,6 +191,9 @@ class ClientSessionTest {
         }
     }
 
+    // Test 5: Kiểm tra an toàn phiên (Session Hygiene): nếu người dùng đã đăng nhập thành công trước đó,
+    // nhưng sau đó thực hiện một lần đăng nhập khác thất bại,
+    // toàn bộ thông tin định danh cũ (userId, role, username) phải bị xóa sạch về null.
     @Test
     void failedLoginAfterSuccessfulLoginClearsSessionIdentity() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -244,6 +255,10 @@ class ClientSessionTest {
         }
     }
 
+    // Test 6: Mô phỏng kịch bản tải nặng xen kẽ nhiều loại gói tin (Interleaved Events):
+    // Hàng loạt sự kiện Broadcast chen ngang trước khi phản hồi CREATE_AUCTION_RESULT tới nơi,
+    // và ngay sau đó một yêu cầu khác (AUCTION_DETAIL) nhận gói tin ERROR
+    // -> đảm bảo không gói tin nào bị nuốt nhầm hay định tuyến sai callback.
     @Test
     void interleavedEventsDoNotConsumeResponseOrMisrouteErrors() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -385,6 +400,9 @@ class ClientSessionTest {
         }
     }
 
+    // Test 8: Kiểm tra cơ chế dọn dẹp khi ngắt kết nối đột ngột (disconnect):
+    // Toàn bộ các yêu cầu đang treo trong hàng đợi pendingRequests phải lập tức nhận thông báo lỗi qua errorConsumer
+    // thay vì bị treo vĩnh viễn.
     @Test
     void disconnectFailsAndClearsAllPendingRequests() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -440,6 +458,7 @@ class ClientSessionTest {
         }
     }
 
+    // Test 9: Xác minh luồng đăng ký tài khoản mới (REGISTER -> REGISTER_RESULT) qua giao thức JSON-over-Socket.
     @Test
     void sendsRegisterThroughClientNetworkAndReceivesServerResponse() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
@@ -470,6 +489,7 @@ class ClientSessionTest {
         }
     }
 
+    // Các hàm tiện ích (Helper Methods) tạo Server giả lập cho từng loại gói tin chuẩn.
     private static void serveRegister(
             ServerSocket server,
             CountDownLatch serverReady) {

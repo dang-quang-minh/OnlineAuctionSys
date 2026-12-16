@@ -37,6 +37,7 @@
                         <TableColumn fx:id="nameColumn" text="Tên sản phẩm" prefWidth="170"/>
                         <TableColumn fx:id="priceColumn" text="Giá khởi điểm" prefWidth="120"/>
                         <TableColumn fx:id="detailColumn" text="Thông tin đặc thù" prefWidth="140"/>
+                        <TableColumn fx:id="auctionStatusColumn" prefWidth="115" text="Trạng thái"/>
                     </columns>
                     <columnResizePolicy>
                         <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>

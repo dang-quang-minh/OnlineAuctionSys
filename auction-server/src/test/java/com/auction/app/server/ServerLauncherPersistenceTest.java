@@ -301,8 +301,8 @@ class ServerLauncherPersistenceTest {
             assertEquals(1200.0, restoredWithBid.getCurrentPrice());
             assertEquals(bidderId, restoredWithBid.getWinnerBidderId());
 
-            // Phiên chưa có bid -> FINISHED và không có người thắng (winner = null)
-            assertEquals(AuctionStatus.FINISHED, restoredWithoutBid.getStatus());
+            // Phiên chưa có bid -> CANCELED
+            assertEquals(AuctionStatus.CANCELED, restoredWithoutBid.getStatus());
             assertNull(restoredWithoutBid.getWinnerBidderId());
 
             // Gửi thử PLACE_BID qua Socket vào phiên đã kết thúc -> phải bị từ chối bằng ERROR

@@ -147,7 +147,11 @@ public final class ServerLauncher {
         // Nối AccountHandler và ProductCatalogHandler (dùng chung productStore + callback lưu + inAuctionChecker)
         AccountHandler accountHandler = new AccountHandler(accountService);
         ProductCatalogHandler productCatalogHandler = new ProductCatalogHandler(
-                productStore, saveSnapshotAction, inAuctionChecker, snapshotLock);
+                productStore,
+                saveSnapshotAction,
+                auctionManager::isProductUnavailableForAuction,
+                auctionManager::getProductListingStatus,
+                snapshotLock);
 
         Consumer<Auction> auctionCreator = auction -> {
             synchronized (snapshotLock) {

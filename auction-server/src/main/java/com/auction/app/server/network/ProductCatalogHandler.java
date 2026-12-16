@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Function;
 
 /**
  * Điều phối xử lý các thông điệp danh mục sản phẩm
@@ -31,7 +32,9 @@ public class ProductCatalogHandler {
     private final Map<String, Product> productStore;
     private final Runnable onDataChanged;
     private final Predicate<String> inAuctionChecker;
+    private final Function<String, String> listingStatusResolver;
     private final Object snapshotLock;
+
 
     // Constructor mặc định dùng cho Unit Test và chạy độc lập khi chưa tích hợp lưu file:
     // - ConcurrentHashMap: tạo kho lưu tạm trên RAM, an toàn đa luồng khi nhiều Client kết nối.
@@ -58,12 +61,29 @@ public class ProductCatalogHandler {
             Runnable onDataChanged,
             Predicate<String> inAuctionChecker,
             Object snapshotLock) {
+        this(
+                productStore,
+                onDataChanged,
+                inAuctionChecker,
+                id -> inAuctionChecker.test(id) ? "Đã lên sàn" : "Chưa lên sàn",
+                snapshotLock);
+    }
+
+    /** Dùng chung khóa lưu với server để map sản phẩm và danh sách của Seller được cập nhật cùng nhau. */
+    public ProductCatalogHandler(
+            Map<String, Product> productStore,
+            Runnable onDataChanged,
+            Predicate<String> inAuctionChecker,
+            Function<String, String> listingStatusResolver,
+            Object snapshotLock) {
         this.productStore = Objects.requireNonNull(productStore, "productStore");
         this.onDataChanged = Objects.requireNonNull(onDataChanged, "onDataChanged");
         this.inAuctionChecker = Objects.requireNonNull(inAuctionChecker, "inAuctionChecker");
+        this.listingStatusResolver = Objects.requireNonNull(listingStatusResolver, "listingStatusResolver");
         this.snapshotLock = Objects.requireNonNull(snapshotLock, "snapshotLock");
     }
 
+    // Cổng điều phối yêu cầu quản lý sản phẩm cho Seller (xem danh sách, thêm, sửa, xóa) kèm đồng bộ dữ liệu đa luồng.
     public NetworkMessage handle(NetworkMessage message, User currentUser) {
         //kiểm tra tính hợp lệ đầu vào
         if (message == null) {
@@ -88,6 +108,7 @@ public class ProductCatalogHandler {
         }
     }
 
+    // Lọc toàn bộ sản phẩm thuộc quyền sở hữu của Seller hiện tại và đóng gói thành danh sách ProductDetailDTO.
     public NetworkMessage handleList(Seller seller) {
         ArrayList<ProductDetailDTO> list = new ArrayList<>();
         synchronized (snapshotLock) {
@@ -100,6 +121,8 @@ public class ProductCatalogHandler {
         return new NetworkMessage(NetworkMessage.PRODUCT_LIST_RESULT, list);
     }
 
+    // Chuyển đổi đối tượng Product sang ProductDetailDTO,
+    // trích xuất thêm thuộc tính đặc thù theo từng loại (Art, Artifact, Vehicle).
     private ProductDetailDTO toDetailDTO(Product product) {
         String artist = null;
         String origin = null;
@@ -113,6 +136,7 @@ public class ProductCatalogHandler {
             manufacturingYear = vehicle.getManufacturingYear();
         }
 
+
         return new ProductDetailDTO(
                 product.getId(),
                 product.getSellerId(),
@@ -121,10 +145,12 @@ public class ProductCatalogHandler {
                 product.getStartingPrice(),
                 artist,
                 origin,
-                manufacturingYear
+                manufacturingYear,
+                listingStatusResolver.apply(product.getId())
         );
     }
 
+    // Tạo sản phẩm mới từ ProductInputDTO thông qua ProductFactory, sinh mã ngẫu nhiên và lưu vào hệ thống.
     private NetworkMessage handleCreate(NetworkMessage message, Seller seller) {
         if (!(message.getPayload() instanceof ProductInputDTO input)) {
             return new NetworkMessage(NetworkMessage.ERROR, "Payload PRODUCT_CREATE không hợp lệ");
@@ -147,6 +173,7 @@ public class ProductCatalogHandler {
         }
     }
 
+    // Gom các thuộc tính mở rộng (tác giả, xuất xứ, năm sản xuất) từ DTO vào Map để khởi tạo đúng lớp con của Product.
     private Map<String, Object> buildAttributes(ProductInputDTO input) {
         Map<String, Object> attributes = new HashMap<>();
         if (input.artist() != null) {
@@ -161,6 +188,7 @@ public class ProductCatalogHandler {
         return attributes;
     }
 
+    // Cập nhật thông tin sản phẩm sau khi kiểm tra quyền sở hữu, loại sản phẩm và đảm bảo sản phẩm chưa mở đấu giá.
     private NetworkMessage handleUpdate(NetworkMessage message, Seller seller) {
         if (!(message.getPayload() instanceof ProductUpdateDTO updateDto) || updateDto.product() == null) {
             return new NetworkMessage(NetworkMessage.ERROR, "Payload PRODUCT_UPDATE không hợp lệ.");
@@ -206,7 +234,7 @@ public class ProductCatalogHandler {
         }
     }
 
-
+    // Xóa sản phẩm nếu thuộc quyền sở hữu của Seller và hiện không nằm trong bất kỳ phiên đấu giá nào.
     private NetworkMessage handleDelete(NetworkMessage message, Seller seller) {
         if (!(message.getPayload() instanceof String productId) || productId.isBlank()) {
             return new NetworkMessage(NetworkMessage.ERROR, "Payload PRODUCT_DELETE không hợp lệ.");
@@ -227,6 +255,7 @@ public class ProductCatalogHandler {
         return persistProductChange(seller, productId, null, "Xóa sản phẩm thành công.");
     }
 
+    // Áp dụng thay đổi vào bộ nhớ, gọi callback lưu xuống đĩa và tự động hoàn tác (rollback) nếu ghi thất bại.
     private NetworkMessage persistProductChange(Seller seller, String productId, Product product, String message) {
         Product previous = productStore.get(productId);
         replaceProduct(seller, productId, product);
@@ -244,6 +273,7 @@ public class ProductCatalogHandler {
         return new NetworkMessage(NetworkMessage.PRODUCT_RESULT, new ProductResultDTO(productId, true, message));
     }
 
+    // Đồng bộ thao tác thêm, thay thế hoặc xóa sản phẩm giữa danh sách của Seller và productStore.
     private void replaceProduct(Seller seller, String productId, Product product) {
         seller.removeProduct(productId);
         if (product == null) {
@@ -254,6 +284,7 @@ public class ProductCatalogHandler {
         }
     }
 
+    // Tìm kiếm và trả về sản phẩm theo mã nếu sản phẩm tồn tại và thuộc quyền sở hữu của Seller.
     public Product findOwnedProduct(String productId, Seller seller) {
         if (productId == null || productId.isBlank() || seller == null) {
             return null;
