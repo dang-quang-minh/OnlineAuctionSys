@@ -1,13 +1,9 @@
 package com.auction.app.common.model.product;
 
-import java.io.Serial;
-
 /**
  * Lớp đại diện cho sản phẩm là cổ vật.
  */
 public class Artifact extends Product {
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     private String origin;
 

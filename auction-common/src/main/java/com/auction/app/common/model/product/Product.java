@@ -1,11 +1,6 @@
 package com.auction.app.common.model.product;
 
-import java.io.Serial;
-import java.io.Serializable;
-
-public abstract class Product implements Serializable {
-    @Serial
-    private static final long serialVersionUID = 1L;
+public abstract class Product {
 
     private final String productId;
     private final String sellerId;

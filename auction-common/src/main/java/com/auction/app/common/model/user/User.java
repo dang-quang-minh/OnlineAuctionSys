@@ -1,11 +1,9 @@
 package com.auction.app.common.model.user;
 
-import java.io.Serializable;
 import java.util.Objects;
 
 /** Thông tin chung của người dùng trong hệ thống đấu giá. */
-public abstract class User implements Serializable {
-    private static final long serialVersionUID = 1L;
+public abstract class User {
 
     // Các thông tin về người dùng là immutable
     private final String id;
@@ -13,15 +11,14 @@ public abstract class User implements Serializable {
     private final String password;
     private final String email;
     // volatile giúp luồng nhận bid thấy trạng thái do luồng admin khóa hoặc mở khóa.
-    private volatile Boolean active = Boolean.TRUE;
+    private volatile boolean active = true;
 
     protected User(String id, String username, String password, String email) {
         this.id = Objects.requireNonNull(id, "id");
         this.username = Objects.requireNonNull(username, "username");
-        // Lớp tồn tại hàm để mã hóa mật khẩu nhưng lại không dùng, cần xem lại đoạn này *******************
         this.password = Objects.requireNonNull(password, "password");
         this.email = Objects.requireNonNull(email, "email");
-        this.active = Boolean.TRUE;
+        this.active = true;
     }
 
     public String getId() {
@@ -41,19 +38,11 @@ public abstract class User implements Serializable {
     }
 
     public boolean isActive() {
-        return active == null || active;
+        return active;
     }
 
     public void setActive(boolean active) {
         this.active = active;
-    }
-
-    private void readObject(java.io.ObjectInputStream in)
-            throws java.io.IOException, ClassNotFoundException {
-        in.defaultReadObject();
-        if (this.active == null) {
-            this.active = Boolean.TRUE;
-        }
     }
 
     /**

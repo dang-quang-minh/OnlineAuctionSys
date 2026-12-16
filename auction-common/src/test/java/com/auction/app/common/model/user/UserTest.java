@@ -2,16 +2,14 @@ package com.auction.app.common.model.user;
 
 import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Art;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -104,29 +102,15 @@ class UserTest {
     }
 
     @Test
-    void userModelsAreSerializable() throws Exception {
-        Bidder bidder = new Bidder("b-serial", "serial_bidder", "p123", "b@serial.com");
-        bidder.recordBid(new Bid("bid-s", "b-serial", 300.0, Instant.now()));
+    void hashedPasswordAuthenticatesCorrectlyAndHandlesNull() {
+        assertNull(User.hashPassword(null));
+        String hashed = User.hashPassword("secret123");
+        assertNotNull(hashed);
+        assertNotEquals("secret123", hashed);
 
-        Seller seller = new Seller("s-serial", "serial_seller", "p123", "s@serial.com");
-        seller.addProduct(new Art("art-s", "Tranh thủy mặc", 1200.0, "Họa sĩ"));
-
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try (ObjectOutputStream oos = new ObjectOutputStream(baos)) {
-            oos.writeObject(bidder);
-            oos.writeObject(seller);
-        }
-
-        try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(baos.toByteArray()))) {
-            Bidder deserializedBidder = (Bidder) ois.readObject();
-            assertNotNull(deserializedBidder);
-            assertEquals("b-serial", deserializedBidder.getId());
-            assertEquals(1, deserializedBidder.getPlacedBids().size());
-
-            Seller deserializedSeller = (Seller) ois.readObject();
-            assertNotNull(deserializedSeller);
-            assertEquals("s-serial", deserializedSeller.getId());
-            assertTrue(deserializedSeller.ownsProduct("art-s"));
-        }
+        Bidder bidder = new Bidder("b-hash", "hashed_bidder", hashed, "b@hash.com");
+        assertTrue(bidder.authenticate("secret123"));
+        assertFalse(bidder.authenticate("wrong"));
+        assertFalse(bidder.authenticate(null));
     }
 }

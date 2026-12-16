@@ -346,9 +346,9 @@ final class ClientHandler implements Runnable, AutoCloseable {
             case NetworkMessage.USER_LIST,
                  NetworkMessage.USER_LOCK,
                  NetworkMessage.USER_UNLOCK ->
-                    accountHandler.handleAdminRequest(message, currentUser.getId());
+                    accountHandler.handleAdminRequest(message, user.getId());
             default -> dispatcher.dispatch(message);
-        };;
+        };
         if (response != null) {
             send(response);
         }

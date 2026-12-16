@@ -357,22 +357,12 @@ public class AccountService {
         roleCounters.clear();
     }
 
-    // Tiện ích đọc file snapshot an toàn: tự xử lý lỗi I/O, thiếu lớp hoặc sai kiểu đối tượng
+    // Tiện ích đọc dữ liệu từ kho lưu trữ an toàn: tự xử lý lỗi I/O để không làm sập khởi động
     private AuctionDataSnapshot loadSnapshotQuietly() {
         try {
-            Object loaded = storageRepository.load(storagePath);
-            if (loaded == null) {
-                return null;
-            }
-            if (loaded instanceof AuctionDataSnapshot snapshot) {
-                return snapshot;
-            }
-            LOGGER.log(
-                    System.Logger.Level.WARNING,
-                    "File snapshot không đúng định dạng AuctionDataSnapshot: " + storagePath);
-            return null;
-        } catch (IOException | ClassNotFoundException | ClassCastException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Không thể tải dữ liệu tài khoản từ file.", e);
+            return storageRepository.load(storagePath);
+        } catch (IOException e) {
+            LOGGER.log(System.Logger.Level.WARNING, "Không thể tải dữ liệu tài khoản từ cơ sở dữ liệu.", e);
             return null;
         }
     }

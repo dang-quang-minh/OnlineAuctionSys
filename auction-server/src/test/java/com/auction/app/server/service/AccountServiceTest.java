@@ -9,7 +9,7 @@ import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.repository.AuctionDataSnapshot;
-import com.auction.app.server.repository.FileStorageRepository;
+import com.auction.app.server.repository.SqlStorageRepository;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -166,15 +166,15 @@ class AccountServiceTest {
 
     @Test
     void persistenceSavesAndRestoresUsers(@TempDir File tempDir) {
-        String storagePath = new File(tempDir, "accounts.dat").getAbsolutePath();
-        FileStorageRepository repository = new FileStorageRepository();
+        String storagePath = new File(tempDir, "accounts.db").getAbsolutePath();
+        SqlStorageRepository repository = new SqlStorageRepository();
 
         AccountService service1 = new AccountService(repository, storagePath);
         RegisterResultDTO reg = service1.register(new RegisterRequestDTO(
                 "persisted_user", "persist@test.com", "secret", "BIDDER"));
         assertTrue(reg.success());
 
-        // Khởi tạo một AccountService mới đọc từ cùng đường dẫn file
+        // Khởi tạo một AccountService mới đọc từ cùng đường dẫn cơ sở dữ liệu SQLite
         AccountService service2 = new AccountService(repository, storagePath);
         LoginResultDTO loginResult = service2.login(new LoginDTO("persisted_user", "secret"));
 
@@ -184,9 +184,9 @@ class AccountServiceTest {
 
     @Test
     void registerAndLockPreserveExistingProductsAndAuctionsInSnapshot(@TempDir Path tempDir) throws Exception {
-        // Tạo sẵn file snapshot đã có 1 sản phẩm và 1 phiên đấu giá đang chạy kèm lượt đặt giá
-        String storagePath = tempDir.resolve("shared_snapshot.dat").toString();
-        FileStorageRepository repository = new FileStorageRepository();
+        // Tạo sẵn cơ sở dữ liệu đã có 1 sản phẩm và 1 phiên đấu giá đang chạy kèm lượt đặt giá
+        String storagePath = tempDir.resolve("shared_snapshot.db").toString();
+        SqlStorageRepository repository = new SqlStorageRepository();
 
         Seller seller = new Seller("SEL-1001", "seller_keep", User.hashPassword("pass123"), "s@test.com");
         Art product = new Art("PROD-KEEP", seller.getId(), "Tranh quý", 1000.0, "Họa sĩ");
@@ -200,13 +200,13 @@ class AccountServiceTest {
                 Map.of(auction.getAuctionId(), auction));
         repository.save(storagePath, initial);
 
-        // Khởi tạo AccountService trên cùng file rồi đăng ký thêm user mới và khóa user
+        // Khởi tạo AccountService trên cùng DB rồi đăng ký thêm user mới và khóa user
         AccountService service = new AccountService(repository, storagePath);
         assertTrue(service.register(new RegisterRequestDTO(
                 "new_bidder", "new@test.com", "pass123", "BIDDER")).success());
         assertTrue(service.lockUser("new_bidder"));
 
-        // Đọc trực tiếp file snapshot để xác nhận sản phẩm & phiên cũ KHÔNG bị ghi đè mất
+        // Đọc trực tiếp SQLite để xác nhận sản phẩm & phiên cũ KHÔNG bị ghi đè mất
         AuctionDataSnapshot afterAccountWrites = repository.load(storagePath);
         assertNotNull(afterAccountWrites);
         assertTrue(afterAccountWrites.getUsers().values().stream()
@@ -220,33 +220,33 @@ class AccountServiceTest {
 
     @Test
     void emptyCorruptedOrWrongTypeSnapshotDoesNotCrashStartup(@TempDir Path tempDir) throws Exception {
-        FileStorageRepository repository = new FileStorageRepository();
+        SqlStorageRepository repository = new SqlStorageRepository();
 
         // Trường hợp 1: File rỗng 0 byte
-        Path emptyPath = tempDir.resolve("empty.dat");
+        Path emptyPath = tempDir.resolve("empty.db");
         Files.createFile(emptyPath);
         AccountService fromEmpty = new AccountService(repository, emptyPath.toString());
         assertTrue(fromEmpty.login(new LoginDTO("admin", "admin123")).success());
 
-        // Trường hợp 2: File bị hỏng (byte rác)
-        Path corruptPath = tempDir.resolve("corrupt.dat");
-        Files.writeString(corruptPath, "corrupted-snapshot-bytes");
+        // Trường hợp 2: File bị hỏng (byte rác không phải header SQLite)
+        Path corruptPath = tempDir.resolve("corrupt.db");
+        Files.writeString(corruptPath, "corrupted-database-bytes");
         AccountService fromCorrupt = new AccountService(repository, corruptPath.toString());
         assertTrue(fromCorrupt.login(new LoginDTO("admin", "admin123")).success());
         assertTrue(fromCorrupt.register(new RegisterRequestDTO(
                 "recover_user", "r@test.com", "pass123", "BIDDER")).success());
 
-        // Trường hợp 3: File chứa object Serializable nhưng không phải AuctionDataSnapshot
-        Path wrongTypePath = tempDir.resolve("wrong_type.dat");
-        repository.save(wrongTypePath.toString(), "day-la-string-khong-phai-snapshot");
-        AccountService fromWrongType = new AccountService(repository, wrongTypePath.toString());
-        assertTrue(fromWrongType.login(new LoginDTO("admin", "admin123")).success());
+        // Trường hợp 3: File chứa dữ liệu văn bản không đúng cấu trúc SQLite (> 16 bytes)
+        Path wrongFormatPath = tempDir.resolve("wrong_format.db");
+        Files.writeString(wrongFormatPath, "day-la-noi-dung-khong-phai-sqlite-database-hop-le");
+        AccountService fromWrongFormat = new AccountService(repository, wrongFormatPath.toString());
+        assertTrue(fromWrongFormat.login(new LoginDTO("admin", "admin123")).success());
     }
 
     @Test
     void restoredAccountsPreserveLockedStateAndContinueUniqueIdSequence(@TempDir Path tempDir) {
-        String storagePath = tempDir.resolve("sequence.dat").toString();
-        FileStorageRepository repository = new FileStorageRepository();
+        String storagePath = tempDir.resolve("sequence.db").toString();
+        SqlStorageRepository repository = new SqlStorageRepository();
 
         // Đăng ký 2 Bidder ở phiên chạy 1 rồi khóa bidder_one trước khi tắt
         AccountService service1 = new AccountService(repository, storagePath);
@@ -258,7 +258,7 @@ class AccountServiceTest {
         String id2 = service1.findByUsername("bidder_two").orElseThrow().getId();
         assertTrue(service1.lockUser("bidder_one"));
 
-        // Khởi tạo phiên chạy 2 từ cùng file: kiểm tra trạng thái khóa còn nguyên và ID mới không bị trùng
+        // Khởi tạo phiên chạy 2 từ cùng DB: kiểm tra trạng thái khóa còn nguyên và ID mới không bị trùng
         AccountService service2 = new AccountService(repository, storagePath);
         assertFalse(service2.login(new LoginDTO("bidder_one", "pass123")).success());
 
@@ -276,8 +276,8 @@ class AccountServiceTest {
     @Test
     void customOnStateChangedCallbackIsInvokedOnMutations(@TempDir Path tempDir) {
         // Kiểm tra khi ServerLauncher gắn callback tổng hợp thì mọi thao tác thay đổi tài khoản đều gọi callback này
-        String storagePath = tempDir.resolve("delegated.dat").toString();
-        FileStorageRepository repository = new FileStorageRepository();
+        String storagePath = tempDir.resolve("delegated.db").toString();
+        SqlStorageRepository repository = new SqlStorageRepository();
         AtomicInteger callbackCount = new AtomicInteger(0);
 
         AccountService service = new AccountService(repository, storagePath, callbackCount::incrementAndGet);
