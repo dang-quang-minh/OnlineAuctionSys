@@ -96,25 +96,34 @@ public class AuctionRoomController {
     private void initialize() {
         configurePriceChart();
         if (bidHistoryTable != null) {
+            // Căn giữa nội dung cho cả 3 cột: Thời gian, Người đặt và Mức giá.
             timeColumn.setStyle("-fx-alignment: CENTER;");
             bidderColumn.setStyle("-fx-alignment: CENTER;");
             amountColumn.setStyle("-fx-alignment: CENTER;");
 
+            // Tạo khung bo góc (clip) gắn động theo kích thước bảng để các góc bảng không bị tràn viền vuông.
             Rectangle tableClip = new Rectangle();
             tableClip.widthProperty().bind(bidHistoryTable.widthProperty());
             tableClip.heightProperty().bind(bidHistoryTable.heightProperty());
             tableClip.setArcWidth(28);
             tableClip.setArcHeight(28);
             bidHistoryTable.setClip(tableClip);
+
+            // Bo góc đồng bộ cho phần tiêu đề (header) ngay khi TableView khởi tạo xong giao diện (Skin).
             bidHistoryTable.skinProperty().addListener((observable, oldSkin, newSkin) ->
                     Platform.runLater(this::clipBidHistoryHeader));
             Platform.runLater(this::clipBidHistoryHeader);
 
+            // Ánh xạ dữ liệu từ các thuộc tính của đối tượng Bid vào từng cột tương ứng.
             timeColumn.setCellValueFactory(new PropertyValueFactory<>("time"));
             bidderColumn.setCellValueFactory(new PropertyValueFactory<>("bidderId"));
             amountColumn.setCellValueFactory(new PropertyValueFactory<>("amount"));
+
+            // Tùy chỉnh ô dữ liệu không viền (borderless) cho cột Thời gian và Người đặt.
             timeColumn.setCellFactory(column -> borderlessBidCell());
             bidderColumn.setCellFactory(column -> borderlessBidCell());
+
+            // Tùy chỉnh cột Mức giá: làm nổi bật chữ cho mức giá dẫn đầu (cao nhất).
             amountColumn.setCellFactory(column -> new TableCell<>() {
                 {
                     setAlignment(Pos.CENTER);
@@ -128,12 +137,14 @@ public class AuctionRoomController {
                     int rowIndex = getIndex();
                     BidEntry entry = empty || rowIndex < 0 || rowIndex >= bidHistoryList.size()
                             ? null : bidHistoryList.get(rowIndex);
+                    // Xóa class cũ trước khi kiểm tra để tránh lỗi dính style khi TableView tái sử dụng ô.
                     getStyleClass().remove("leading-bid-amount");
                     if (entry != null && entry.isLeading()) {
                         getStyleClass().add("leading-bid-amount");
                     }
                 }
             });
+            // Tùy chỉnh cả hàng (Row): tô màu nền nổi bật cho lượt đặt giá đang dẫn đầu.
             bidHistoryTable.setRowFactory(table -> new TableRow<>() {
                 @Override
                 protected void updateItem(BidEntry entry, boolean empty) {
@@ -144,6 +155,7 @@ public class AuctionRoomController {
                     }
                 }
             });
+            // Gắn danh sách ObservableList vào bảng để giao diện tự động cập nhật khi có lượt đặt giá mới.
             bidHistoryTable.setItems(bidHistoryList);
         }
     }

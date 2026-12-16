@@ -152,7 +152,8 @@ public final class NetworkMessageJsonCodec {
                     "currentPrice", dto.currentPrice(),
                     "status", dto.status() == null ? null : dto.status().name(),
                     "endsAt", dto.endsAt() == null ? null : dto.endsAt().toString(),
-                    "winnerBidderId", dto.winnerBidderId());
+                    "winnerBidderId", dto.winnerBidderId(),
+                    "bidCount", dto.bidCount());
         }
         if (value instanceof AuctionDetailDTO dto) {
             return mapOf(
@@ -337,13 +338,15 @@ public final class NetworkMessageJsonCodec {
 
     private static AuctionDTO decodeAuctionDto(Object raw, String context) {
         Map<String, Object> obj = requirePayloadObject(raw, context);
+        Integer bidCount = optionalInteger(obj, "bidCount", context);
         return new AuctionDTO(
                 optionalString(obj, "auctionId", context),
                 optionalString(obj, "productName", context),
                 requireDouble(obj, "currentPrice", context),
                 optionalStatus(obj, "status", context),
                 optionalInstant(obj, "endsAt", context),
-                optionalString(obj, "winnerBidderId", context));
+                optionalString(obj, "winnerBidderId", context),
+                bidCount != null ? bidCount : 0);
     }
 
     private static AuctionDetailDTO decodeAuctionDetail(Object raw, String type) {

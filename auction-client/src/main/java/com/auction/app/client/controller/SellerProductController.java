@@ -89,31 +89,46 @@ public class SellerProductController {
         loadProducts();
     }
 
+    // Cấu hình các cột dữ liệu, định dạng hiển thị tiền tệ/thẻ phân loại
+    // và sự kiện chọn dòng cho bảng quản lý sản phẩm của Seller.
     private void setupTable() {
+        // Khởi tạo bộ định dạng số theo chuẩn Việt Nam
         NumberFormat currencyFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
 
+        // 1. Ánh xạ dữ liệu từ đối tượng Product sang từng cột trong TableView thông qua SimpleStringProperty:
+        // Rút gọn mã sản phẩm (UUID/ID dài) cho dễ nhìn trên bảng.
         idColumn.setCellValueFactory(data -> new SimpleStringProperty(shortProductId(
                 data.getValue().productId())));
+        // Hiển thị loại sản phẩm
         typeColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().type()));
+        // Hiển thị tên sản phẩm.
         nameColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().name()));
+        // Định dạng giá khởi điểm kèm đơn vị tiền tệ "đ".
         priceColumn.setCellValueFactory(data -> new SimpleStringProperty(
                 currencyFormat.format(data.getValue().startingPrice()) + " đ"));
+        // Định dạng thông số đặc thù theo từng loại sản phẩm.
         detailColumn.setCellValueFactory(data -> new SimpleStringProperty(formatSpecificDetail(data.getValue())));
+
+        // 2. Tùy biến giao diện cột Loại sản phẩm (typeColumn)
+        // thành dạng nhãn thẻ bo góc (Badge) nổi bật thay vì chữ thuần túy.
         typeColumn.setCellFactory(column -> new TableCell<>() {
             private final Label badge = new Label();
 
             {
+                // Gắn lớp CSS "product-type-badge" một lần duy nhất khi khởi tạo ô để tạo kiểu nền và bo góc.
                 badge.getStyleClass().add("product-type-badge");
             }
 
             @Override
             protected void updateItem(String type, boolean empty) {
                 super.updateItem(type, empty);
+                // Dọn sạch ô nếu dòng trống hoặc không có dữ liệu loại sản phẩm (tránh lỗi hiển thị lặp khi cuộn bảng).
                 if (empty || type == null || type.isBlank()) {
                     setText(null);
                     setGraphic(null);
                     return;
                 }
+                // Gán tên loại vào thẻ badge và hiển thị dưới dạng node đồ họa (Graphic).
                 badge.setText(type);
                 setText(null);
                 setGraphic(badge);
@@ -127,6 +142,8 @@ public class SellerProductController {
         });
     }
 
+    // Rút gọn mã định danh sản phẩm (UUID dài)
+    // thành chuỗi "#6-ký-tự-cuối" để hiển thị gọn gàng trên bảng mà vẫn dễ phân biệt.
     private static String shortProductId(String productId) {
         if (productId == null || productId.length() <= 7) {
             return productId;
@@ -134,6 +151,7 @@ public class SellerProductController {
         return "#" + productId.substring(productId.length() - 6);
     }
 
+    // Định dạng chuỗi thông tin chi tiết đặc thù tùy theo từng phân loại sản phẩm (Nghệ thuật / Cổ vật / Phương tiện).
     private String formatSpecificDetail(ProductDetailDTO dto) {
         if (dto.type() == null) {
             return "";
@@ -146,12 +164,16 @@ public class SellerProductController {
         };
     }
 
+    // Khởi tạo danh sách chọn loại sản phẩm (ART, ARTIFACT, VEHICLE),
+    // lắng nghe sự thay đổi để ẩn/hiện các trường nhập liệu đặc thù
+    // và đặt mặc định là "ART".
     private void setupTypeSelector() {
         typeComboBox.setItems(FXCollections.observableArrayList("ART", "ARTIFACT", "VEHICLE"));
         typeComboBox.valueProperty().addListener((obs, oldType, newType) -> updateDynamicFields(newType));
         typeComboBox.setValue("ART");
     }
 
+    // Ẩn/hiện linh hoạt các ô nhập thuộc tính riêng tương ứng với loại sản phẩm đang chọn.
     private void updateDynamicFields(String type) {
         boolean isArt = "ART".equalsIgnoreCase(type);
         boolean isArtifact = "ARTIFACT".equalsIgnoreCase(type);
@@ -167,6 +189,8 @@ public class SellerProductController {
         yearBox.setManaged(isVehicle);
     }
 
+    // Đổ dữ liệu của sản phẩm được chọn từ bảng lên biểu mẫu (Form),
+    // đồng thời chuyển trạng thái giao diện từ "Thêm mới" sang "Cập nhật / Xóa / Mở đấu giá".
     private void populateFormForEdit(ProductDetailDTO dto) {
         selectedProduct = dto;
         formTitleLabel.setText("Cập nhật sản phẩm: " + dto.productId());
@@ -190,6 +214,8 @@ public class SellerProductController {
         }
     }
 
+    // Đặt lại (Reset) toàn bộ biểu mẫu về trạng thái trống ban đầu, hủy chọn dòng trên bảng
+    // và chuyển giao diện về chế độ "Thêm sản phẩm mới".
     @FXML
     private void handleClearForm() {
         selectedProduct = null;
@@ -218,6 +244,8 @@ public class SellerProductController {
                 : productTable.getItems().size() + " sản phẩm");
     }
 
+    // Xử lý sự kiện thêm sản phẩm mới: kiểm tra dữ liệu đầu vào từ form
+    // và gửi yêu cầu tạo sản phẩm bất đồng bộ lên Server.
     @FXML
     private void handleCreate() {
         ProductInputDTO input = buildInputFromForm();
@@ -227,6 +255,8 @@ public class SellerProductController {
 
         statusLabel.setText("Đang tạo sản phẩm...");
         try {
+            // Gửi gói tin tạo sản phẩm qua ClientSession;
+            // dùng Platform.runLater để cập nhật giao diện an toàn khi có phản hồi từ luồng mạng.
             ClientSession.getInstance().createProduct(
                     input,
                     result -> Platform.runLater(() -> onMutationSuccess(result)),
@@ -236,6 +266,7 @@ public class SellerProductController {
         }
     }
 
+    // Xử lý sự kiện cập nhật thông tin sản phẩm đang chọn: đóng gói mã sản phẩm kèm dữ liệu mới và gửi lên Server.
     @FXML
     private void handleUpdate() {
         if (selectedProduct == null) {
@@ -248,6 +279,8 @@ public class SellerProductController {
 
         statusLabel.setText("Đang cập nhật sản phẩm...");
         try {
+            // Bọc mã định danh sản phẩm cũ (productId) cùng dữ liệu mới (input) vào ProductUpdateDTO
+            // để Server xác định đúng bản ghi cần sửa.
             ClientSession.getInstance().updateProduct(
                     new ProductUpdateDTO(selectedProduct.productId(), input),
                     result -> Platform.runLater(() -> onMutationSuccess(result)),
@@ -257,12 +290,14 @@ public class SellerProductController {
         }
     }
 
+    // Xử lý sự kiện xóa sản phẩm: hiển thị hộp thoại cảnh báo xác nhận trước khi gửi lệnh xóa vĩnh viễn lên Server.
     @FXML
     private void handleDelete() {
         if (selectedProduct == null) {
             return;
         }
 
+        // Hiển thị hộp thoại xác nhận (đồng bộ giao diện Light/Dark theme qua DialogStyler) để tránh thao tác xóa nhầm.
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         DialogStyler.apply(confirm, productTable);
         confirm.setTitle("Xác nhận xóa");
@@ -275,6 +310,7 @@ public class SellerProductController {
 
         statusLabel.setText("Đang xóa sản phẩm...");
         try {
+            // Gửi mã sản phẩm cần xóa lên Server và chờ phản hồi bất đồng bộ.
             ClientSession.getInstance().deleteProduct(
                     selectedProduct.productId(),
                     result -> Platform.runLater(() -> onMutationSuccess(result)),
@@ -284,6 +320,8 @@ public class SellerProductController {
         }
     }
 
+    // Hàm dùng chung xử lý kết quả phản hồi sau khi Thêm / Sửa / Xóa:
+    // hiển thị thông báo, dọn sạch form và tải lại bảng nếu thành công.
     private void onMutationSuccess(ProductResultDTO result) {
         statusLabel.setText(result.message());
         if (result.success()) {
@@ -292,16 +330,20 @@ public class SellerProductController {
         }
     }
 
+    // Xử lý sự kiện khi người dùng nhấn nút làm mới: tải lại toàn bộ danh sách sản phẩm mới nhất từ Server.
     @FXML
     private void handleRefresh() {
         loadProducts();
     }
 
+    // Xử lý sự kiện nhấn nút quay lại:
+    // điều hướng người dùng từ trang quản lý sản phẩm trở về màn hình Dashboard chính (main-page.fxml).
     @FXML
     private void handleBack(ActionEvent event) throws IOException {
         ViewNavigator.open("main-page.fxml", (Node) event.getSource());
     }
 
+    // Gửi yêu cầu lấy danh sách sản phẩm thuộc quyền sở hữu của Seller hiện tại lên Server theo cơ chế bất đồng bộ.
     private void loadProducts() {
         statusLabel.setText("Đang tải danh sách sản phẩm...");
         try {
@@ -313,12 +355,17 @@ public class SellerProductController {
         }
     }
 
+    // Đổ danh sách sản phẩm nhận được từ Server vào TableView thông qua ObservableList
+    // và cập nhật tổng số lượng lên thanh trạng thái.
     private void updateTable(List<ProductDetailDTO> products) {
         productTable.setItems(FXCollections.observableArrayList(products));
         statusLabel.setText("· " + products.size() + " sản phẩm");
     }
 
+    // Thu thập, chuẩn hóa và kiểm tra tính hợp lệ (validate) toàn bộ dữ liệu từ biểu mẫu
+    // trước khi đóng gói thành đối tượng ProductInputDTO để gửi lên Server.
     private ProductInputDTO buildInputFromForm() {
+        // 1. Lấy loại sản phẩm và kiểm tra tên sản phẩm không được để trống (loại bỏ khoảng trắng thừa ở 2 đầu).
         String type = typeComboBox.getValue();
         String name = nameField.getText() != null ? nameField.getText().trim() : "";
         if (name.isEmpty()) {
@@ -326,6 +373,9 @@ public class SellerProductController {
             return null;
         }
 
+        // 2. Chuẩn hóa và kiểm tra giá khởi điểm:
+        // xóa dấu chấm phân cách hàng nghìn (ví dụ "1.000.000" -> "1000000"),
+        // ép kiểu số thực và đảm bảo giá trị dương.
         double price;
         try {
             String priceText = priceField.getText().trim().replace(".", "");
@@ -339,6 +389,8 @@ public class SellerProductController {
             return null;
         }
 
+        // 3. Khởi tạo các thuộc tính đặc thù ở mức null;
+        // chỉ thu thập và validate đúng trường tương ứng với loại sản phẩm đang chọn.
         String artist = null;
         String origin = null;
         Integer year = null;
@@ -368,9 +420,12 @@ public class SellerProductController {
             }
         }
 
+        // 4. Trả về DTO đã được làm sạch và hợp lệ hóa hoàn toàn.
         return new ProductInputDTO(type, name, price, artist, origin, year);
     }
 
+    // Hiển thị nội dung thông báo lên nhãn trạng thái (statusLabel)
+    // và đổi màu chữ trực tiếp theo trạng thái Lỗi (đỏ) hoặc Thành công (xanh lá).
     private void showStatus(String message, boolean isError) {
         if (statusLabel != null) {
             statusLabel.setStyle(isError ? "-fx-text-fill: #c62828;" : "-fx-text-fill: #2e7d32;");
@@ -378,14 +433,20 @@ public class SellerProductController {
         }
     }
 
+    // Xử lý sự kiện mở phiên đấu giá cho sản phẩm đang chọn:
+    // hiển thị hộp thoại nhập thời lượng (phút),
+    // kiểm tra hợp lệ và gửi yêu cầu lên Server.
     @FXML
     private void handleCreateAuction() {
+        // 1. Lấy sản phẩm đang được chọn trực tiếp từ bảng; báo lỗi nếu người dùng chưa chọn dòng nào.
         ProductDetailDTO selected = productTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
             showStatus("Vui lòng chọn một sản phẩm trong bảng để tạo phiên đấu giá.", true);
             return;
         }
 
+        // 2. Mở hộp thoại nhập liệu (mặc định gợi ý 60 phút)
+        // kèm thông tin tóm tắt sản phẩm, đồng thời áp dụng Theme Sáng/Tối qua DialogStyler.
         TextInputDialog dialog = new TextInputDialog("60");
         DialogStyler.apply(dialog, productTable);
         dialog.setTitle("Mở phiên đấu giá");
@@ -393,7 +454,9 @@ public class SellerProductController {
                 + " (Giá khởi điểm: " + selected.startingPrice() + ")");
         dialog.setContentText("Thời lượng đấu giá (phút):");
 
+        // 3. Xử lý kết quả khi người dùng nhấn OK trên hộp thoại:
         dialog.showAndWait().ifPresent(input -> {
+            // Kiểm tra định dạng số nguyên và đảm bảo thời lượng phải lớn hơn 0 phút.
             long durationMinutes;
             try {
                 durationMinutes = Long.parseLong(input.trim());
@@ -405,6 +468,8 @@ public class SellerProductController {
                 showStatus("Thời lượng đấu giá phải lớn hơn 0 phút.", true);
                 return;
             }
+
+            // 4. Đóng gói mã sản phẩm và thời lượng vào CreateAuctionRequestDTO rồi gửi bất đồng bộ lên Server.
             try {
                 ClientSession.getInstance().createAuction(
                         new CreateAuctionRequestDTO(selected.productId(), durationMinutes),

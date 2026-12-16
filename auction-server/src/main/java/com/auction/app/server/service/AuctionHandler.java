@@ -156,8 +156,14 @@ public final class AuctionHandler {
     }
 
     private static AuctionDTO summary(Auction auction, Auction.State state) {
-        return new AuctionDTO(auction.getAuctionId(), auction.getProduct().getName(), state.currentPrice(),
-                state.status(), state.endsAt(), state.winnerBidderId());
+        return new AuctionDTO(
+                auction.getAuctionId(),
+                auction.getProduct().getName(),
+                state.currentPrice(),
+                state.status(),
+                state.endsAt(),
+                state.winnerBidderId(),
+                state.bids().size());
     }
 
     private static void requireUserId(String userId) {

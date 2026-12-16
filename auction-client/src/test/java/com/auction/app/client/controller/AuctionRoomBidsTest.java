@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuctionRoomBidsTest {
+    // Dữ liệu ảnh chụp (Snapshot) từ phản hồi tải chi tiết phiên đến trễ hơn sự kiện trực tiếp (Live Event).
+    // Đảm bảo vẫn giữ đủ cả 2 lượt đặt giá và giá trần hiện tại tuyệt đối không bị tụt ngược về mức thấp hơn.
     @Test
     void snapshotAfterLiveEventPreservesBothBidsAndDoesNotLowerPrice() {
         AuctionRoomBids room = new AuctionRoomBids(100);
@@ -26,6 +28,9 @@ class AuctionRoomBidsTest {
         assertTrue(room.updatePrice(160));
     }
 
+    // Chống trùng lặp dữ liệu (Idempotency / Deduplication)
+    // khi cùng một lượt đặt giá (cùng bidId) được nhận từ nhiều nguồn khác nhau (Snapshot, Broadcast NEW_BID
+    // và phản hồi trực tiếp BID_RESULT).
     @Test
     void bidReceivedFromSnapshotEventAndResponseAppearsOnce() {
         AuctionRoomBids room = new AuctionRoomBids(100);
@@ -36,6 +41,8 @@ class AuctionRoomBidsTest {
         assertEquals(List.of(bid), room.inDescendingPriceOrder());
     }
 
+    // Các gói tin mạng đến sai thứ tự thời gian (Out-of-order delivery) vẫn phải được sắp xếp chuẩn theo trục thời gian
+    // để vẽ biểu đồ biến động giá (LineChart).
     @Test
     void chronologicalOrderSupportsChartEvenWhenBidsArriveOutOfOrder() {
         AuctionRoomBids room = new AuctionRoomBids(100);

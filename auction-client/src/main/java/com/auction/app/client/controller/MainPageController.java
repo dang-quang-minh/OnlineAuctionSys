@@ -80,6 +80,8 @@ public class MainPageController {
 
     private List<AuctionViewData> allAuctions = List.of();
 
+    // Hàm khởi tạo giao diện màn hình chính (chạy tự động ngay sau khi nạp file FXML):
+    // phân quyền nút chức năng, cấu hình tìm kiếm và định dạng bảng.
     @FXML
     private void initialize() {
         updateThemeToggleIcon();
@@ -153,6 +155,8 @@ public class MainPageController {
                 setPadding(new Insets(8, 16, 8, 16));
             }
 
+            // Hiển thị thông tin sản phẩm gồm 2 dòng trong một ô bảng:
+            // tên sản phẩm nổi bật ở trên và mã phiên đấu giá (#ID) ở dưới.
             @Override
             protected void updateItem(String productName, boolean empty) {
                 super.updateItem(productName, empty);
@@ -177,15 +181,20 @@ public class MainPageController {
                 setAlignment(Pos.CENTER);
             }
 
+            // Hiển thị nhãn trạng thái dạng huy hiệu cho từng dòng phiên đấu giá.
             @Override
             protected void updateItem(String status, boolean empty) {
                 super.updateItem(status, empty);
+                // Xóa chữ và thành phần đồ họa nếu dòng trống hoặc dữ liệu trạng thái bị null.
                 if (empty || status == null) {
                     setText(null);
                     setGraphic(null);
                     return;
                 }
+                // Xóa class CSS màu cũ của badge để tránh dính màu khi TableView tái sử dụng ô (cell recycling).
                 badge.getStyleClass().removeAll("status-live", "status-ended");
+                // Gắn chữ và màu sắc tương ứng: đang diễn ra thì hiện badge xanh ("Đang diễn ra"),
+                // ngược lại hiện badge kết thúc.
                 if (isLiveStatus(status)) {
                     badge.setText("Đang diễn ra");
                     badge.getStyleClass().add("status-live");
@@ -193,6 +202,7 @@ public class MainPageController {
                     badge.setText("Đã kết thúc");
                     badge.getStyleClass().add("status-ended");
                 }
+                // Chỉ hiển thị node đồ họa badge (tắt text mặc định của TableCell để không bị lặp chữ).
                 setText(null);
                 setGraphic(badge);
             }
@@ -234,31 +244,41 @@ public class MainPageController {
                 });
             }
 
+            // Cập nhật các nút thao tác hiển thị trên từng dòng phiên đấu giá
+            // tùy theo trạng thái phiên và vai trò người dùng.
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
+                // Ẩn thành phần đồ họa nếu dòng trống hoặc chỉ số dòng nằm ngoài danh sách dữ liệu.
                 if (empty || getIndex() < 0 || getIndex() >= getTableView().getItems().size()) {
                     setGraphic(null);
                     return;
                 }
+                // Lấy dữ liệu phiên đấu giá tại dòng hiện tại và đặt lại danh sách nút (mặc định luôn có nút "Xem").
                 AuctionViewData row = getTableView().getItems().get(getIndex());
                 container.getChildren().setAll(viewButton);
 
+                // Chuẩn hóa chuỗi trạng thái và kiểm tra xem phiên đấu giá đã kết thúc hay chưa.
                 String status = row.getStatus() != null ? row.getStatus().trim() : "";
                 boolean isFinished = "FINISHED".equalsIgnoreCase(status)
                         || "ĐÃ KẾT THÚC".equalsIgnoreCase(status);
                 viewButton.setDisable(false);
                 viewButton.setText("Xem");
+
+                // Nếu phiên đã kết thúc và người dùng hiện tại là người thắng cuộc thì hiển thị thêm nút "Thanh toán".
                 boolean isWinner = currentUserId != null
                         && currentUserId.equals(row.getWinnerBidderId());
                 if (isFinished && isWinner) {
                     container.getChildren().add(payRowButton);
                 }
+
+                // Nếu người dùng là Admin và phiên chưa kết thúc/bị hủy thì hiển thị thêm nút "Hủy phiên".
                 if (isAdmin) {
                     if (!isEndedStatus(status)) {
                         container.getChildren().add(cancelButton);
                     }
                 }
+                // Hiển thị nhóm nút thao tác tương ứng vào ô hiện tại.
                 setGraphic(container);
             }
         });
@@ -287,11 +307,19 @@ public class MainPageController {
         setActiveFilter(AuctionFilter.ENDED);
     }
 
+    // Chuyển đổi trạng thái tab lọc danh sách phiên đấu giá (Tất cả / Đang diễn ra / Đã kết thúc),
+    // cập nhật giao diện nút tab và lọc lại bảng.
     private void setActiveFilter(AuctionFilter filter) {
+        // Lưu lại chế độ lọc vừa được chọn làm trạng thái hiện hành.
         activeFilter = filter;
+
+        // Xóa lớp CSS "active" khỏi cả 3 nút tab để đưa tất cả về trạng thái mặc định ban đầu.
         allAuctionsTab.getStyleClass().remove("active");
         liveAuctionsTab.getStyleClass().remove("active");
         endedAuctionsTab.getStyleClass().remove("active");
+
+        // Gắn lại lớp CSS "active" cho đúng nút tab tương ứng với bộ lọc đang chọn
+        // để làm nổi bật trên giao diện.
         switch (filter) {
             case ALL -> allAuctionsTab.getStyleClass().add("active");
             case LIVE -> liveAuctionsTab.getStyleClass().add("active");
@@ -300,18 +328,22 @@ public class MainPageController {
         filterAuctions(searchField.getText());
     }
 
+    // Xử lý sự kiện đăng xuất: ngắt kết nối Socket với máy chủ
+    // và điều hướng người dùng quay trở lại màn hình đăng nhập.
     @FXML
     private void handleLogout(ActionEvent event) throws IOException {
         AuctionGateway.getInstance().disconnect();
         ViewNavigator.open("login-view.fxml", (Node) event.getSource());
     }
 
+    // Chuyển đổi qua lại giữa giao diện Sáng (Light Mode) và Tối (Dark Mode) cho toàn bộ cửa sổ (Scene) hiện tại.
     @FXML
     private void handleToggleTheme(ActionEvent event) {
         com.auction.app.client.view.ThemeManager.toggleTheme(((Node) event.getSource()).getScene());
         updateThemeToggleIcon();
     }
 
+    // Đồng bộ biểu tượng hiển thị trên nút chuyển giao diện: "☾" khi đang ở chế độ Tối và "☼" khi ở chế độ Sáng.
     private void updateThemeToggleIcon() {
         if (themeToggleButton != null) {
             themeToggleButton.setText(
@@ -319,25 +351,35 @@ public class MainPageController {
         }
     }
 
+    // Tải lại danh sách các phiên đấu giá từ Server và cập nhật bảng hiển thị (có cơ chế chống gọi trùng lặp).
     private void refreshAuctions() {
+        // Nếu đang có một yêu cầu tải dữ liệu chưa xong thì đánh dấu cờ chờ (refreshRequested) rồi thoát,
+        // tránh spam request lên Server.
         if (refreshInProgress) {
             refreshRequested = true;
             return;
         }
         refreshInProgress = true;
+        // Gửi yêu cầu bất đồng bộ lấy danh sách phiên đấu giá mới nhất qua Socket.
         AuctionGateway.getInstance().requestAuctions().whenComplete((auctions, error) ->
+                // Đưa kết quả về luồng giao diện JavaFX (UI Thread) để cập nhật màn hình an toàn.
                 javafx.application.Platform.runLater(() -> {
                     refreshInProgress = false;
                     if (error != null) {
+                        // Trích xuất lỗi gốc nếu mạng gián đoạn hoặc Server phản hồi thất bại.
                         Throwable cause = error.getCause() == null ? error : error.getCause();
                         showMessage("Không thể tải dữ liệu: " + cause.getMessage());
                     } else {
+                        // Lưu ánh xạ (auctionId -> currentPrice) để tra cứu nhanh giá hiện tại
+                        // và chuyển đổi DTO sang dữ liệu hiển thị trên bảng.
                         auctionPrices = auctions.stream().collect(Collectors.toMap(
                                 auction -> auction.auctionId(),
                                 auction -> auction.currentPrice(),
                                 (first, second) -> second));
                         showAuctions(AuctionDtoMapper.toViewData(auctions));
                     }
+                    // Nếu trong lúc đang tải có phát sinh yêu cầu làm mới khác
+                    // thì thực hiện tiếp một lần cập nhật mới nhất.
                     if (refreshRequested) {
                         refreshRequested = false;
                         refreshAuctions();
@@ -345,12 +387,16 @@ public class MainPageController {
                 }));
     }
 
+    // Cập nhật danh sách gốc các phiên đấu giá, tính lại số lượng trên từng tab lọc
+    // và áp dụng bộ lọc hiện tại lên bảng.
     private void showAuctions(List<AuctionViewData> auctions) {
         this.allAuctions = auctions != null ? auctions : List.of();
         updateFilterCounts();
         filterAuctions(searchField != null ? searchField.getText() : null);
     }
 
+    // Lọc danh sách phiên đấu giá trực tiếp trên bộ nhớ (Client-side)
+    // theo trạng thái tab đang chọn và từ khóa tìm kiếm.
     private void filterAuctions(String query) {
         String lower = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
         List<AuctionViewData> filtered = allAuctions.stream()
@@ -370,6 +416,8 @@ public class MainPageController {
         auctionTable.setItems(FXCollections.observableArrayList(filtered));
     }
 
+    // Đếm số lượng phiên đấu giá theo từng nhóm trạng thái từ danh sách gốc
+    // và cập nhật con số thống kê lên nhãn của các nút tab lọc.
     private void updateFilterCounts() {
         long liveCount = allAuctions.stream()
                 .filter(auction -> isLiveStatus(auction.getStatus()))
@@ -382,11 +430,14 @@ public class MainPageController {
         endedAuctionsTab.setText("Đã kết thúc (" + endedCount + ")");
     }
 
+    // Kiểm tra xem trạng thái phiên đấu giá có thuộc nhóm "Đang hoạt động" hay không.
     private static boolean isLiveStatus(String status) {
         return "MỞ".equalsIgnoreCase(status) || "ĐANG DIỄN RA".equalsIgnoreCase(status)
                 || "OPEN".equalsIgnoreCase(status) || "RUNNING".equalsIgnoreCase(status);
     }
 
+    // Kiểm tra xem trạng thái phiên đấu giá có thuộc nhóm
+    // "Đã kết thúc" (kết thúc bình thường, đã thanh toán hoặc đã bị hủy) hay không.
     private static boolean isEndedStatus(String status) {
         return "ĐÃ KẾT THÚC".equalsIgnoreCase(status)
                 || "ĐÃ THANH TOÁN".equalsIgnoreCase(status)
@@ -396,13 +447,19 @@ public class MainPageController {
                 || "CANCELED".equalsIgnoreCase(status);
     }
 
+    // Hiển thị thông báo nổi (Toast notification) ở góc màn hình,
+    // tự động phân loại màu sắc Lỗi/Thành công và đặt lịch tự ẩn sau 3 giây.
     private void showMessage(String message) {
         if (messageLabel == null) {
             return;
         }
+        // Gán nội dung thông báo và giới hạn chiều rộng khung (420px - 520px)
+        // để bố cục cân đối, không tràn màn hình.
         messageLabel.setText(message);
         messageLabel.setPrefWidth(420);
         messageLabel.setMaxWidth(520);
+
+        // Xóa các lớp CSS trạng thái cũ trước khi gắn màu mới theo ngữ nghĩa của câu thông báo.
         messageLabel.getStyleClass().removeAll("toast-error", "toast-success");
         if (message.startsWith("Lỗi") || message.startsWith("Không thể")
                 || message.startsWith("Vui lòng")) {
@@ -412,6 +469,9 @@ public class MainPageController {
         }
         messageLabel.setManaged(true);
         messageLabel.setVisible(true);
+
+        // Khởi động lại bộ đếm 3 giây từ đầu (playFromStart)
+        // để đảm bảo thông báo mới luôn hiển thị đủ thời gian ngay cả khi vừa có thông báo trước đó.
         if (toastTimer != null) {
             toastTimer.playFromStart();
         }
@@ -467,10 +527,14 @@ public class MainPageController {
         });
     }
 
+    // Xử lý sự kiện hủy phiên đấu giá:
+    // hiển thị hộp thoại xác nhận trước khi gửi yêu cầu hủy phiên lên Server.
     private void handleCancelAuction(AuctionViewData auction) {
         if (auction == null) {
             return;
         }
+
+        // Khởi tạo hộp thoại xác nhận.
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         DialogStyler.apply(confirm, auctionTable);
         confirm.setTitle("Hủy phiên đấu giá");
@@ -478,6 +542,7 @@ public class MainPageController {
         confirm.setContentText("Bạn có chắc chắn muốn hủy phiên đấu giá cho sản phẩm \""
                 + auction.getProductName() + "\" không?");
 
+        // Hiển thị hộp thoại chờ người dùng lựa chọn; chỉ gửi lệnh lên Server khi nhấn nút OK.
         confirm.showAndWait().ifPresent(btn -> {
             if (btn == ButtonType.OK) {
                 try {
@@ -498,17 +563,24 @@ public class MainPageController {
         });
     }
 
+    // Chuyển màn hình sang phòng đấu giá chi tiết (auction-room.fxml)
+    // và truyền dữ liệu phiên đấu giá cùng mức giá hiện tại cho Controller đích.
     private void showAuction(AuctionViewData auction) {
         if (auction == null) {
             return;
         }
         try {
+            // Nạp tệp giao diện phòng đấu giá chi tiết thông qua FXMLLoader.
             FXMLLoader loader = new FXMLLoader(getClass().getResource(
                     "/com/auction/app/client/view/auction-room.fxml"));
             Parent room = loader.load();
+
+            // Lấy đối tượng Controller của màn hình phòng đấu giá
+            // và truyền dữ liệu khởi tạo (thông tin phiên + giá hiện tại).
             AuctionRoomController controller = loader.getController();
             controller.openAuction(auction, auctionPrices.getOrDefault(
                     auction.getAuctionId(), Double.NEGATIVE_INFINITY));
+
             Stage stage = (Stage) auctionTable.getScene().getWindow();
             Scene scene = new Scene(room);
             ThemeManager.applyCurrentTheme(scene);
@@ -557,11 +629,15 @@ public class MainPageController {
         });
     }
 
+    // Điều hướng Người bán (Seller) sang màn hình quản lý danh sách sản phẩm
+    // và tạo phiên đấu giá mới.
     @FXML
     private void handleOpenSellerProducts(ActionEvent event) throws IOException {
         ViewNavigator.open("seller-product-view.fxml", (Node) event.getSource());
     }
 
+    // Điều hướng Quản trị viên (Admin) sang màn hình quản lý tài khoản
+    // và phân quyền người dùng hệ thống.
     @FXML
     private void handleAdminManageUsers(ActionEvent event) throws IOException {
         ViewNavigator.open("admin-users-view.fxml", (Node) event.getSource());
