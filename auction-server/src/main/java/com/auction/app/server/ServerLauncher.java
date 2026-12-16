@@ -159,12 +159,11 @@ public final class ServerLauncher {
             }
         };
 
-        // Khởi tạo cổng mạng Socket với đủ 5 thành phần đã ghép thống nhất.
+        // Khởi tạo cổng mạng Socket với đủ các thành phần đã ghép thống nhất.
         ServerNetwork serverNetwork = new ServerNetwork(
                 port,
                 auctionManager,
                 accountHandler,
-
                 productCatalogHandler,
                 accountService,
                 auctionCreator);
@@ -334,26 +333,16 @@ public final class ServerLauncher {
         }
     }
 
-    // Đọc file snapshot với cơ chế phòng thủ trước mọi lỗi file rỗng, file hỏng hoặc sai kiểu dữ liệu
+    // Đọc cơ sở dữ liệu với cơ chế phòng thủ trước lỗi tệp rỗng hoặc tệp hỏng
     private static AuctionDataSnapshot loadSnapshotSafely(
             StorageRepository storageRepository,
             String snapshotPath) {
         try {
-            Object loaded = storageRepository.load(snapshotPath);
-            if (loaded == null) {
-                return null;
-            }
-            if (loaded instanceof AuctionDataSnapshot snapshot) {
-                return snapshot;
-            }
+            return storageRepository.load(snapshotPath);
+        } catch (IOException exception) {
             LOGGER.log(
                     System.Logger.Level.WARNING,
-                    "Nội dung snapshot không đúng kiểu AuctionDataSnapshot tại: " + snapshotPath);
-            return null;
-        } catch (IOException | ClassNotFoundException | ClassCastException exception) {
-            LOGGER.log(
-                    System.Logger.Level.WARNING,
-                    "Không thể nạp snapshot (file trống hoặc bị hỏng), khởi tạo trạng thái mới.",
+                    "Không thể nạp dữ liệu lưu trữ (tệp trống hoặc bị hỏng), khởi tạo trạng thái mới.",
                     exception);
             return null;
         }

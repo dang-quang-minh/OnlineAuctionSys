@@ -1,84 +1,121 @@
 # OnlineAuctionSys
-Bài tập lớn của nhóm 7, lớp CS2043_3
 
-## Message tạo phiên đấu giá
+Bài tập lớn môn **Lập trình nâng cao** — **Nhóm 7, lớp CS2043_3**.  
+Hệ thống đấu giá trực tuyến theo kiến trúc **Client–Server (Java Socket + JSON UTF-8)**, giao diện **JavaFX (MVC + FXML)** và lưu trữ bền vững bằng **SQLite (DAO)**.
 
-Client và server thống nhất dùng `CREATE_AUCTION` với thời lượng tính bằng phút:
+---
 
-| Hướng | Type | Payload |
-|---|---|---|
-| Client → Server | `CREATE_AUCTION` | `CreateAuctionRequestDTO(productId: String, durationMinutes: long)` |
-| Server → Client | `CREATE_AUCTION_RESULT` | `ProductResultDTO(productId: String, success: boolean, message: String)`; khi tạo phiên, `productId` chứa mã phiên đấu giá |
+## Tính năng chính
 
-Yêu cầu chỉ hợp lệ với tài khoản `SELLER` và sản phẩm thuộc người bán đó. Giá khởi điểm lấy từ sản phẩm đã đăng, không truyền trong message. `AUCTION_CREATE` (giây) không còn là message được hỗ trợ.
+- **Quản lý người dùng & phân quyền (RBAC):** Đăng ký, đăng nhập (băm mật khẩu SHA-256) với 3 vai trò `BIDDER`, `SELLER`, `ADMIN`. Quản trị viên có màn hình quản lý tài khoản, khóa/mở khóa người dùng có hiệu lực tức thì trên kết nối đang mở.
+- **Quản lý sản phẩm đấu giá (CRUD):** Người bán (`SELLER`) thêm, sửa, xóa sản phẩm (`ART`, `ARTIFACT`, `VEHICLE` qua `ProductFactory`); tự động chặn sửa/xóa sản phẩm đang có phiên đấu giá hoạt động.
+- **Đấu giá trực tiếp theo thời gian thực:** Nhiều Client đặt giá đồng thời (`ReentrantLock` trên từng `Auction`), broadcast realtime `NEW_BID`, `AUCTION_ENDED`, `AUCTION_LIST("REFRESH")` qua Observer + Socket.
+- **Tự động chốt phiên & thanh toán:** Tự động đóng phiên khi hết giờ (`ScheduledExecutorService`), xác định người thắng cuộc, chuyển trạng thái `OPEN → RUNNING → FINISHED → PAID` hoặc `CANCELED` (do Admin hủy).
+- **Chức năng nâng cao:**
+  - **Anti-sniping:** Đặt giá hợp lệ trong 30 giây cuối tự động gia hạn thêm 30 giây và cập nhật đồng hồ đếm ngược trên Client.
+  - **Bid History Visualization:** Biểu đồ đường (`LineChart`) cập nhật biến động giá theo thời gian thực ngay trong phòng đấu giá.
+- **Lưu trữ bền vững SQLite (DAO):** Lưu và khôi phục toàn bộ tài khoản, sản phẩm, phiên đấu giá và lịch sử đặt giá vào `data/auction.db` thông qua `DatabaseManager`, `UserDAO`, `ProductDAO`, `AuctionDAO`, `BidDAO`, `SqlStorageRepository`.
 
-## Build bằng Maven
+---
 
-Từ thư mục gốc của dự án, chạy:
+## Kiến trúc dự án
 
-```bash
+Dự án tổ chức theo Maven multi-module (JDK 25):
+
+| Module | Vai trò chính |
+|---|---|
+| `auction-common` | Model nghiệp vụ (`User`, `Product`, `Auction`, `Bid`), `ProductFactory`, Observer contract, Custom Exceptions, DTO và bộ mã hóa/giải mã JSON (`JsonValueCodec`, `NetworkMessageJsonCodec`). |
+| `auction-server` | `ServerLauncher`, tầng mạng đa client (`ServerNetwork`, `ClientHandler`, `MessageDispatcher`, `AccountHandler`, `ProductCatalogHandler`), nghiệp vụ (`AuctionManager`, `AuctionHandler`, `AccountService`) và tầng dữ liệu SQLite DAO. |
+| `auction-client` | Giao diện JavaFX + FXML (6 màn hình, hỗ trợ Light/Dark theme), `AuctionGateway`, `ClientSession`, `ClientNetwork`. |
+
+### Giao thức mạng (JSON UTF-8 theo dòng)
+
+Mỗi gói tin `NetworkMessage` gửi qua TCP Socket là **đúng 1 dòng JSON UTF-8** kết thúc bằng `\n`:
+
+```json
+{"type":"PLACE_BID","payload":{"auctionId":"AUC-12345678","bidderId":"BID-1001","amount":1500000.0}}
+```
+
+- Thời điểm (`Instant`) biểu diễn theo chuẩn ISO-8601 UTC; `Enum` biểu diễn bằng tên hằng.
+- Tạo phiên đấu giá thống nhất dùng `CREATE_AUCTION` với `CreateAuctionRequestDTO(productId, durationMinutes)` (phút) và phản hồi `CREATE_AUCTION_RESULT` với `ProductResultDTO(auctionId, success, message)`.
+
+---
+
+## Yêu cầu môi trường
+
+- **JDK 25** (khuyến nghị Eclipse Temurin 25).
+- Không cần cài Maven sẵn — dự án đi kèm Maven Wrapper (`.\mvnw.cmd` trên Windows, `./mvnw` trên Linux/macOS).
+
+---
+
+## Build, Kiểm thử, Checkstyle & JaCoCo
+
+Từ thư mục gốc của dự án:
+
+```powershell
+# Windows PowerShell
 .\mvnw.cmd -B clean verify
 ```
 
-Các module `auction-common`, `auction-client` và `auction-server` được build cùng
-với POM tổng ở thư mục gốc. Trên Linux/macOS, dùng `./mvnw -B clean verify`.
+```bash
+# Linux / macOS
+./mvnw -B clean verify
+```
 
-## Chạy demo trên Windows
+Lệnh trên sẽ biên dịch cả 3 module, chạy toàn bộ bộ kiểm thử JUnit 5 (bao gồm test đa luồng, SQLite restart và E2E 1 Server – 4 Client), kiểm tra **Checkstyle** (`failOnViolation=true`) và ngưỡng độ phủ **JaCoCo ≥ 60%**.
 
-Dùng JDK 25. Trong PowerShell tại thư mục gốc dự án:
+---
+
+## Hướng dẫn chạy ứng dụng (1 Server – nhiều Client)
+
+### 1. Khởi động Server
+
+**Cách 1 (khuyến nghị trên IntelliJ IDEA):**  
+Mở file `auction-server/src/main/java/com/auction/app/server/ServerLauncher.java` và bấm nút **Run** (`main`). Server mặc định lắng nghe cổng `5050` và lưu dữ liệu vào `data/auction.db`.
+
+**Cách 2 (dòng lệnh Windows PowerShell):**
+
+```powershell
+.\mvnw.cmd -B clean install -DskipTests
+.\mvnw.cmd -pl auction-server org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/runtime-classpath.txt
+$serverDeps = Get-Content auction-server\target\runtime-classpath.txt
+java -cp "auction-server\target\classes;$serverDeps" com.auction.app.server.ServerLauncher 5050
+```
+
+Có thể truyền tham số tùy chọn: `ServerLauncher <port> [duong-dan-file.db]`.
+
+### 2. Khởi động Client (có thể mở nhiều cửa sổ đồng thời)
+
+Giữ Server đang chạy, sau đó mở PowerShell mới tại thư mục gốc:
 
 ```powershell
 .\run-demo.ps1
 ```
 
-Lần đầu script build client/common và tải các dependency cần thiết. Cửa sổ JavaFX mở với
-tài khoản demo `demo` / `demo`. Sau khi đã chạy thành công, có thể mở nhanh bằng
-`.\run-demo.ps1 -SkipBuild`; chạy lại không có `-SkipBuild` sau khi sửa hoặc pull code.
+Lần chạy sau (khi chưa sửa code) có thể mở nhanh thêm nhiều Client bằng:
 
-Nếu PowerShell chặn script chưa ký, dùng lệnh sau để cho phép riêng lần chạy này,
-không thay đổi execution policy của máy:
+```powershell
+.\run-demo.ps1 -SkipBuild
+```
+
+Nếu PowerShell chặn script chưa ký, chạy:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\run-demo.ps1
 ```
 
-Runner gọi Java trực tiếp với classpath ứng dụng tương đối, tránh lỗi
-`ClassNotFoundException: com.auction.app.client.Launcher` khi `javafx:run` của plugin 0.0.8
-truyền đường dẫn chứa tiếng Việt qua Java con trên Windows dùng native encoding Cp1252.
-Script dừng nếu build lỗi, không tiếp tục mở bản build cũ.
+### 3. Kết nối nhiều máy trong mạng LAN
 
-## Chạy Server
+Client đọc địa chỉ máy chủ theo thứ tự ưu tiên:
+1. System properties `-Dauction.server.host=... -Dauction.server.port=...`
+2. Tệp `server.properties` ở thư mục chạy ứng dụng:
+   ```properties
+   host=192.168.1.100
+   port=5050
+   ```
+3. Mặc định `localhost:5050`.
 
-Server và Client chạy độc lập. Từ thư mục gốc, build toàn bộ project trước:
+### 4. Tài khoản sử dụng khi Demo
 
-```powershell
-.\mvnw.cmd -B clean install -DskipTests
-```
-
-Khởi động Server trên cổng mặc định `5050`:
-
-```powershell
-java -cp "auction-server\target\classes;auction-common\target\classes" `
-    com.auction.app.server.ServerLauncher 5050
-```
-
-Server tạo một phiên mẫu trong `AuctionManager` để Client có dữ liệu hiển thị.
-
-## Chạy Client
-
-Giữ Server đang chạy, sau đó mở một PowerShell khác:
-
-```powershell
-.\run-demo.ps1
-```
-
-Có thể chạy nhiều Client trên các máy khác nhau. Mặc định Client kết nối
-`localhost:5050`; khi Server ở máy khác, cấu hình host và port trước khi chạy:
-
-```powershell
-$env:JAVA_TOOL_OPTIONS='-Dauction.server.host=192.168.1.100 -Dauction.server.port=5050'
-.\run-demo.ps1 -SkipBuild
-```
-
-Đăng nhập demo bằng `demo` / `demo`. Client tải danh sách phiên và cập nhật
-dữ liệu qua Socket; đăng ký tài khoản chưa được nối vào Server.
+- **Quản trị viên (Admin) mặc định:** `admin` / `admin123`
+- **Người bán (`SELLER`) & Người mua (`BIDDER`):** Đăng ký tài khoản mới trực tiếp trên màn hình **Đăng ký** của Client; tài khoản và dữ liệu đấu giá được lưu tự động xuống SQLite (`data/auction.db`).
