@@ -170,6 +170,52 @@ class AuctionManagerIntegrationTest {
         }
     }
 
+    @Test
+    void twoConcurrentBiddersAtTheSamePriceProduceOneAcceptedBid() throws Exception {
+        try (AuctionManager manager = newManager();
+             ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Auction auction = auction("A1");
+            auction.start();
+            manager.createAuction(auction);
+            ConcurrentLinkedQueue<NetworkMessage> events = new ConcurrentLinkedQueue<>();
+            manager.registerObserver(events::add);
+
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<Optional<BidDTO>>> results = new ArrayList<>();
+            for (String bidderId : List.of("U1", "U2")) {
+                results.add(workers.submit(() -> {
+                    ready.countDown();
+                    assertTrue(start.await(5, TimeUnit.SECONDS));
+                    try {
+                        return Optional.of(manager.processBid("A1", new BidRequestDTO("A1", bidderId, 150)));
+                    } catch (InvalidBidException exception) {
+                        return Optional.empty();
+                    }
+                }));
+            }
+
+            try {
+                assertTrue(ready.await(5, TimeUnit.SECONDS));
+            } finally {
+                start.countDown();
+            }
+            List<BidDTO> accepted = new ArrayList<>();
+            for (Future<Optional<BidDTO>> result : results) {
+                result.get(5, TimeUnit.SECONDS).ifPresent(accepted::add);
+            }
+
+            assertEquals(1, accepted.size());
+            assertEquals(150, auction.getCurrentPrice());
+            assertEquals(1, auction.getBidHistory().size());
+            assertEquals(accepted.getFirst(), toDto("A1", auction.getWinningBid().orElseThrow()));
+            assertEquals(1, events.size());
+            NetworkMessage event = events.element();
+            assertEquals(NetworkMessage.NEW_BID, event.getType());
+            assertEquals(accepted.getFirst(), event.getPayload());
+        }
+    }
+
     private AuctionManager newManager() {
         return new AuctionManager(Executors.newSingleThreadScheduledExecutor(), Clock.systemUTC());
     }
