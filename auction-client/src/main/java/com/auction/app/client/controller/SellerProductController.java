@@ -47,6 +47,13 @@ public class SellerProductController {
     @FXML
     private TableColumn<ProductDetailDTO, String> detailColumn;
 
+    private static final String STATUS_ON_FLOOR = "Đã lên sàn";
+    private static final String STATUS_SOLD = "Đã bán";
+    private static final String STATUS_NOT_ON_FLOOR = "Chưa lên sàn";
+
+    @FXML
+    private TableColumn<ProductDetailDTO, String> auctionStatusColumn;
+
     @FXML
     private Label formTitleLabel;
     @FXML
@@ -109,6 +116,30 @@ public class SellerProductController {
         // Định dạng thông số đặc thù theo từng loại sản phẩm.
         detailColumn.setCellValueFactory(data -> new SimpleStringProperty(formatSpecificDetail(data.getValue())));
 
+        if (auctionStatusColumn != null) {
+            auctionStatusColumn.setCellValueFactory(data -> new SimpleStringProperty(
+                    formatAuctionStatus(data.getValue().auctionStatus())));
+            auctionStatusColumn.setCellFactory(column -> new TableCell<>() {
+                @Override
+                protected void updateItem(String status, boolean empty) {
+                    super.updateItem(status, empty);
+                    if (empty || status == null || status.isBlank()) {
+                        setText(null);
+                        setStyle("");
+                        return;
+                    }
+                    setText(status);
+                    if (STATUS_SOLD.equalsIgnoreCase(status)) {
+                        setStyle("-fx-text-fill: #22c55e; -fx-font-weight: bold;");
+                    } else if (STATUS_ON_FLOOR.equalsIgnoreCase(status)) {
+                        setStyle("-fx-text-fill: #f59e0b; -fx-font-weight: bold;");
+                    } else {
+                        setStyle("-fx-text-fill: #9ca3af;");
+                    }
+                }
+            });
+        }
+
         // 2. Tùy biến giao diện cột Loại sản phẩm (typeColumn)
         // thành dạng nhãn thẻ bo góc (Badge) nổi bật thay vì chữ thuần túy.
         typeColumn.setCellFactory(column -> new TableCell<>() {
@@ -149,6 +180,18 @@ public class SellerProductController {
             return productId;
         }
         return "#" + productId.substring(productId.length() - 6);
+    }
+
+    private static String formatAuctionStatus(String rawStatus) {
+        return rawStatus != null && !rawStatus.isBlank() ? rawStatus : STATUS_NOT_ON_FLOOR;
+    }
+
+    private static boolean isAlreadyOnFloor(ProductDetailDTO dto) {
+        if (dto == null) {
+            return false;
+        }
+        String status = formatAuctionStatus(dto.auctionStatus());
+        return STATUS_ON_FLOOR.equalsIgnoreCase(status) || STATUS_SOLD.equalsIgnoreCase(status);
     }
 
     // Định dạng chuỗi thông tin chi tiết đặc thù tùy theo từng phân loại sản phẩm (Nghệ thuật / Cổ vật / Phương tiện).
@@ -210,7 +253,7 @@ public class SellerProductController {
         deleteButton.setVisible(true);
         deleteButton.setManaged(true);
         if (openAuctionButton != null) {
-            openAuctionButton.setDisable(false);
+            openAuctionButton.setDisable(isAlreadyOnFloor(dto));
         }
     }
 
@@ -473,7 +516,13 @@ public class SellerProductController {
             try {
                 ClientSession.getInstance().createAuction(
                         new CreateAuctionRequestDTO(selected.productId(), durationMinutes),
-                        res -> Platform.runLater(() -> showStatus(res.message(), !res.success())),
+                        res -> Platform.runLater(() -> {
+                            showStatus(res.message(), !res.success());
+                            if (res.success()) {
+                                handleClearForm();
+                                loadProducts();
+                            }
+                        }),
                         err -> Platform.runLater(() -> showStatus(err, true))
                 );
             } catch (IOException e) {

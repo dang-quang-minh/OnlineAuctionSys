@@ -283,6 +283,13 @@ public class AuctionRoomController {
         if (roomBids.add(bid)) {
             refreshBidHistory();
         }
+        // Đồng bộ lại thời gian kết thúc (endsAt) từ server để cập nhật đồng hồ nếu anti-sniping gia hạn thêm 30s
+        AuctionGateway.getInstance().requestAuctionDetail(auction.getAuctionId())
+                .whenComplete((detail, error) -> Platform.runLater(() -> {
+                    if (active && error == null) {
+                        applyAuctionDetail(detail);
+                    }
+                }));
     }
 
     private void applyAuctionDetail(AuctionDetailDTO detail) {
@@ -290,6 +297,11 @@ public class AuctionRoomController {
                 || !auction.getAuctionId().equals(detail.auction().auctionId())) {
             return;
         }
+
+        // Cập nhật lại đối tượng auction (bao gồm endsAt mới nếu vừa được gia hạn anti-sniping)
+        this.auction = AuctionDtoMapper.toViewData(detail.auction());
+        endLabel.setText("Kết thúc: " + this.auction.getEndTime());
+
         updatePrice(detail.auction().currentPrice());
         if (!ended) {
             running = detail.auction().status() == AuctionStatus.RUNNING;

@@ -35,6 +35,8 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -412,8 +414,36 @@ public class MainPageController {
                         && auction.getAuctionId().toLowerCase(java.util.Locale.ROOT).contains(lower))
                         || (auction.getSeller() != null
                         && auction.getSeller().toLowerCase(java.util.Locale.ROOT).contains(lower)))
+                .sorted(auctionOrder())
                 .toList();
         auctionTable.setItems(FXCollections.observableArrayList(filtered));
+    }
+
+    // Quy tắc sắp xếp danh sách phiên đấu giá:
+    // 1. Nhóm đang hoạt động (isEndedStatus == false) luôn xếp trên nhóm đã kết thúc (isEndedStatus == true).
+    // 2. Trong nhóm đang hoạt động: phiên sắp kết thúc sớm nhất (endsAt tăng dần) xếp lên trên.
+    // 3. Trong nhóm đã kết thúc: phiên mới kết thúc gần nhất (endsAt giảm dần) xếp lên trên.
+    private static Comparator<AuctionViewData> auctionOrder() {
+        return (a, b) -> {
+            boolean aEnded = isEndedStatus(a.getStatus());
+            boolean bEnded = isEndedStatus(b.getStatus());
+            if (aEnded != bEnded) {
+                return Boolean.compare(aEnded, bEnded);
+            }
+
+            Instant aEnd = a.getEndsAt();
+            Instant bEnd = b.getEndsAt();
+            if (aEnd == null && bEnd == null) {
+                return 0;
+            }
+            if (aEnd == null) {
+                return 1;
+            }
+            if (bEnd == null) {
+                return -1;
+            }
+            return aEnded ? bEnd.compareTo(aEnd) : aEnd.compareTo(bEnd);
+        };
     }
 
     // Đếm số lượng phiên đấu giá theo từng nhóm trạng thái từ danh sách gốc

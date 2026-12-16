@@ -50,6 +50,8 @@ public class AccountHandler {
         };
     }
 
+    // Cổng điều phối yêu cầu quản trị (khóa/mở khóa, xem danh sách user) cho Admin
+    // và chuyển tiếp gói tin thường về handle().
     public NetworkMessage handleAdminRequest(NetworkMessage message, String adminId) {
         if (message == null) {
             return new NetworkMessage(NetworkMessage.ERROR, "Message không được để trống.");

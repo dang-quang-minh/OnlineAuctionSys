@@ -19,6 +19,7 @@ class AuctionTest {
 
     private Auction auction;
 
+    // Khởi tạo sản phẩm, người bán và phiên đấu giá mẫu trước mỗi kịch bản kiểm thử.
     @BeforeEach
     void setUp() {
         Product product = new Art("P001", "S001", "Laptop", 1_000_000, "Asus");
@@ -33,11 +34,13 @@ class AuctionTest {
         auction = new Auction("AUC001", product, seller, endsAt);
     }
 
+    // Kiểm tra phiên đấu giá mới khởi tạo có trạng thái mặc định là OPEN.
     @Test
     void shouldStartWithOpenStatus() {
         assertEquals(AuctionStatus.OPEN, auction.getStatus());
     }
 
+    // Kiểm tra chuyển trạng thái phiên đấu giá từ OPEN sang RUNNING khi bắt đầu.
     @Test
     void shouldChangeStatusToRunning() {
         auction.start();
@@ -45,14 +48,26 @@ class AuctionTest {
         assertEquals(AuctionStatus.RUNNING, auction.getStatus());
     }
 
+    // Kiểm tra phiên chuyển sang FINISHED khi kết thúc và đã có ít nhất một lượt đặt giá.
     @Test
-    void shouldChangeStatusToFinished() {
+    void shouldChangeStatusToFinishedWhenHasBids() throws Exception {
         auction.start();
+        auction.placeBid(1_200_000, "USER001");
         auction.finish();
 
         assertEquals(AuctionStatus.FINISHED, auction.getStatus());
     }
 
+    // Kiểm tra phiên tự động chuyển sang CANCELED nếu kết thúc mà không có lượt đặt giá nào.
+    @Test
+    void shouldChangeStatusToCanceledWhenFinishedWithoutBids() {
+        auction.start();
+        auction.finish();
+
+        assertEquals(AuctionStatus.CANCELED, auction.getStatus());
+    }
+
+    // Kiểm tra thanh toán thành công giúp chuyển trạng thái phiên từ FINISHED sang PAID.
     @Test
     void shouldChangeStatusToPaidWhenFinishedWithWinningBid() throws Exception {
         auction.start();
@@ -64,6 +79,7 @@ class AuctionTest {
         assertEquals(AuctionStatus.PAID, auction.getStatus());
     }
 
+    // Từ chối thanh toán khi phiên kết thúc mà không có người đặt giá (đã tự động chuyển sang CANCELED).
     @Test
     void shouldRejectPaymentWhenFinishedWithoutWinningBid() {
         auction.start();
@@ -74,12 +90,14 @@ class AuctionTest {
                 () -> auction.markPaid()
         );
 
-        assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+        assertEquals(AuctionStatus.CANCELED, auction.getStatus());
     }
 
+    // Kiểm tra hủy phiên đấu giá đang ở trạng thái FINISHED sẽ chuyển sang CANCELED.
     @Test
-    void shouldChangeStatusToCanceled() {
+    void shouldChangeStatusToCanceled() throws Exception {
         auction.start();
+        auction.placeBid(1_200_000, "USER001");
         auction.finish();
 
         auction.cancel();
@@ -87,6 +105,7 @@ class AuctionTest {
         assertEquals(AuctionStatus.CANCELED, auction.getStatus());
     }
 
+    // Từ chối lượt đặt giá thấp hơn mức giá hiện tại và giữ nguyên lịch sử đặt giá.
     @Test
     void shouldRejectBidLowerThanCurrentPrice() {
         auction.start();
@@ -100,6 +119,7 @@ class AuctionTest {
         assertTrue(auction.getBidHistory().isEmpty());
     }
 
+    // Từ chối lượt đặt giá bằng đúng mức giá hiện tại.
     @Test
     void shouldRejectBidEqualToCurrentPrice() {
         auction.start();
@@ -113,6 +133,7 @@ class AuctionTest {
         assertTrue(auction.getBidHistory().isEmpty());
     }
 
+    // Chấp nhận lượt đặt giá hợp lệ, cập nhật giá hiện tại và lưu vào lịch sử.
     @Test
     void shouldAcceptValidBidAndUpdatePriceAndHistory() throws Exception {
         auction.start();
@@ -123,6 +144,7 @@ class AuctionTest {
         assertEquals(1, auction.getBidHistory().size());
     }
 
+    // Từ chối đặt giá khi phiên mới ở trạng thái OPEN (chưa bắt đầu chạy).
     @Test
     void shouldRejectBidWhileAuctionIsOpen() {
         assertThrows(
@@ -134,6 +156,7 @@ class AuctionTest {
         assertTrue(auction.getBidHistory().isEmpty());
     }
 
+    // Từ chối đặt giá sau khi phiên đấu giá đã kết thúc.
     @Test
     void shouldRejectBidAfterAuctionFinishes() {
         auction.start();
@@ -148,6 +171,7 @@ class AuctionTest {
         assertTrue(auction.getBidHistory().isEmpty());
     }
 
+    // Xác định đúng lượt đặt giá cao nhất là người thắng cuộc.
     @Test
     void shouldReturnHighestBidAsWinner() throws Exception {
         auction.start();
@@ -162,11 +186,13 @@ class AuctionTest {
         assertEquals(1_700_000.0, winningBid.orElseThrow().getAmount(), 0.0);
     }
 
+    // Trả về Optional rỗng khi phiên chưa có lượt đặt giá nào.
     @Test
     void shouldReturnEmptyWhenThereAreNoBids() {
         assertTrue(auction.getWinningBid().isEmpty());
     }
 
+    // Ngăn chặn bắt đầu lại một phiên đấu giá đang chạy (RUNNING).
     @Test
     void shouldRejectStartingAuctionTwice() {
         auction.start();
@@ -179,6 +205,7 @@ class AuctionTest {
         assertEquals(AuctionStatus.RUNNING, auction.getStatus());
     }
 
+    // Ngăn chặn kết thúc phiên đấu giá khi phiên chưa bắt đầu (còn ở trạng thái OPEN).
     @Test
     void shouldRejectFinishingAuctionBeforeItStarts() {
         assertThrows(
@@ -189,6 +216,7 @@ class AuctionTest {
         assertEquals(AuctionStatus.OPEN, auction.getStatus());
     }
 
+    // Từ chối hủy phiên theo luồng hết hạn thanh toán khi phiên vẫn đang RUNNING.
     @Test
     void shouldRejectCancelingAuctionBeforeItFinishes() {
         auction.start();
@@ -201,6 +229,7 @@ class AuctionTest {
         assertEquals(AuctionStatus.RUNNING, auction.getStatus());
     }
 
+    // Từ chối thanh toán khi phiên đấu giá chưa kết thúc (đang ở trạng thái RUNNING).
     @Test
     void shouldRejectPaymentBeforeAuctionFinishes() {
         auction.start();

@@ -211,7 +211,8 @@ public final class NetworkMessageJsonCodec {
                     "startingPrice", dto.startingPrice(),
                     "artist", dto.artist(),
                     "origin", dto.origin(),
-                    "manufacturingYear", dto.manufacturingYear());
+                    "manufacturingYear", dto.manufacturingYear(),
+                    "auctionStatus", dto.auctionStatus());
         }
         if (value instanceof ProductUpdateDTO dto) {
             return mapOf("productId", dto.productId(), "product", toJsonValue(dto.product()));
@@ -346,7 +347,7 @@ public final class NetworkMessageJsonCodec {
                 optionalStatus(obj, "status", context),
                 optionalInstant(obj, "endsAt", context),
                 optionalString(obj, "winnerBidderId", context),
-                bidCount != null ? bidCount : 0);
+                bidCount == null ? 0 : bidCount);
     }
 
     private static AuctionDetailDTO decodeAuctionDetail(Object raw, String type) {
@@ -411,7 +412,8 @@ public final class NetworkMessageJsonCodec {
                 requireDouble(obj, "startingPrice", context),
                 optionalString(obj, "artist", context),
                 optionalString(obj, "origin", context),
-                optionalInteger(obj, "manufacturingYear", context));
+                optionalInteger(obj, "manufacturingYear", context),
+                optionalString(obj, "auctionStatus", context));
     }
 
     private static ProductInputDTO decodeProductInput(Object raw, String context) {
