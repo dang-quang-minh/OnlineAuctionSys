@@ -3,6 +3,7 @@ package com.auction.app.server.service;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.exception.AuctionClosedException;
 import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.Auction;
@@ -11,10 +12,6 @@ import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -186,13 +183,8 @@ class AuctionManagerIntegrationTest {
         return new BidDTO(bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
     }
 
-    private NetworkMessage roundTrip(NetworkMessage message) throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
-            output.writeObject(message);
-        }
-        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            return (NetworkMessage) input.readObject();
-        }
+    // Kiểm tra gói tin NEW_BID mã hóa sang JSON và giải mã lại giữ nguyên toàn bộ thông tin BidDTO.
+    private NetworkMessage roundTrip(NetworkMessage message) {
+        return NetworkMessageJsonCodec.decode(NetworkMessageJsonCodec.encode(message));
     }
 }

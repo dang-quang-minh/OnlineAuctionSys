@@ -243,6 +243,9 @@ public class AuctionRoomController {
         }
         ClientSession.getInstance().setBidConsumer(
                 bid -> Platform.runLater(() -> handleBid(bid)));
+        // Lắng nghe broadcast REFRESH để cập nhật ngay hạn chót Anti-sniping (+30s) hoặc trạng thái hủy phiên.
+        ClientSession.getInstance().setAuctionRefreshConsumer(
+                () -> Platform.runLater(this::requestLatestAuctionDetail));
         ClientSession.getInstance().setAuctionEndConsumer(result -> Platform.runLater(() -> {
             if (active && auction.getAuctionId().equals(result.auctionId())) {
                 bidButton.setDisable(true);
@@ -262,6 +265,14 @@ public class AuctionRoomController {
         deadlineTimer.setCycleCount(Timeline.INDEFINITE);
         deadlineTimer.play();
         checkDeadline();
+        requestLatestAuctionDetail();
+    }
+
+    // Tải lại chi tiết phiên mới nhất từ server (lúc mới vào phòng hoặc khi nhận broadcast REFRESH).
+    private void requestLatestAuctionDetail() {
+        if (!active || auction == null) {
+            return;
+        }
         AuctionGateway.getInstance().requestAuctionDetail(auction.getAuctionId())
                 .whenComplete((detail, error) -> Platform.runLater(() -> {
                     if (!active) {
@@ -297,15 +308,31 @@ public class AuctionRoomController {
                 || !auction.getAuctionId().equals(detail.auction().auctionId())) {
             return;
         }
-
-        // Cập nhật lại đối tượng auction (bao gồm endsAt mới nếu vừa được gia hạn anti-sniping)
-        this.auction = AuctionDtoMapper.toViewData(detail.auction());
-        endLabel.setText("Kết thúc: " + this.auction.getEndTime());
-
+        Instant previousEndsAt = auction.getEndsAt();
+        Instant latestEndsAt = detail.auction().endsAt();
+        String latestStatus = AuctionDtoMapper.toViewData(detail.auction()).getStatus();
+        boolean deadlineExtended = previousEndsAt != null && latestEndsAt != null
+                && latestEndsAt.isAfter(previousEndsAt);
+        boolean endsAtChanged = latestEndsAt != null && !latestEndsAt.equals(previousEndsAt);
+        boolean statusChanged = latestStatus != null && !latestStatus.equals(auction.getStatus());
+        if (endsAtChanged || statusChanged) {
+            auction = new AuctionViewData(
+                    auction.getAuctionId(),
+                    auction.getProductName(),
+                    auction.getSeller(),
+                    auction.getStartingPrice(),
+                    formatPrice(detail.auction().currentPrice()),
+                    detail.auction().bidCount(),
+                    latestEndsAt != null ? latestEndsAt : previousEndsAt,
+                    latestStatus,
+                    auction.getDescription(),
+                    detail.auction().winnerBidderId());
+            endLabel.setText("Kết thúc: " + auction.getEndTime());
+        }
         updatePrice(detail.auction().currentPrice());
         if (!ended) {
             running = detail.auction().status() == AuctionStatus.RUNNING;
-            statusLabel.setText(AuctionDtoMapper.toViewData(detail.auction()).getStatus());
+            statusLabel.setText(latestStatus);
             ended = isTerminalStatus(detail.auction().status().name());
             if (ended) {
                 running = false;
@@ -313,6 +340,12 @@ public class AuctionRoomController {
                 if (deadlineTimer != null) {
                     deadlineTimer.stop();
                 }
+            } else if (deadlineExtended) {
+                // Anti-sniping vừa gia hạn thêm 30 giây: bật lại bộ đếm nếu đã dừng và thông báo trên UI.
+                if (deadlineTimer != null) {
+                    deadlineTimer.play();
+                }
+                messageLabel.setText("Phiên đấu giá đã được gia hạn thêm 30 giây (Anti-sniping).");
             }
             updateSessionControls();
             updateBidButton();
@@ -622,6 +655,7 @@ public class AuctionRoomController {
             deadlineTimer.stop();
         }
         ClientSession.getInstance().setBidConsumer(null);
+        ClientSession.getInstance().setAuctionRefreshConsumer(null);
         ClientSession.getInstance().setAuctionEndConsumer(null);
         ViewNavigator.open("main-page.fxml", (Node) event.getSource());
     }

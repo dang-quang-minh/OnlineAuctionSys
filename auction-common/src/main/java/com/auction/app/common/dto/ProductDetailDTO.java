@@ -1,7 +1,5 @@
 package com.auction.app.common.dto;
 
-import java.io.Serializable;
-
 // Bản ghi giúp đóng gói thông tin của sản phẩm (server -> client)
 public record ProductDetailDTO(
         String productId,
@@ -12,7 +10,7 @@ public record ProductDetailDTO(
         String artist,
         String origin,
         Integer manufacturingYear,
-        String auctionStatus) implements Serializable {
+        String auctionStatus) {
 
     // Constructor giữ tương thích ngược cho các nơi chỉ truyền 8 tham số
     public ProductDetailDTO(

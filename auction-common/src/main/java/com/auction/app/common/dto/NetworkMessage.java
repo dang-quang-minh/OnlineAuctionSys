@@ -1,12 +1,8 @@
 package com.auction.app.common.dto;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Objects;
 
-public final class NetworkMessage implements Serializable {
-    @Serial
-    private static final long serialVersionUID = 1L;
+public final class NetworkMessage {
 
     public static final String LOGIN = "LOGIN";
     public static final String LOGIN_RESULT = "LOGIN_RESULT";
@@ -43,9 +39,9 @@ public final class NetworkMessage implements Serializable {
     private final String type;
 
     // Đối tượng tương ứng với loại dữ liệu type
-    private final Serializable payload;
+    private final Object payload;
 
-    public NetworkMessage(String type, Serializable payload) {
+    public NetworkMessage(String type, Object payload) {
         this.type = Objects.requireNonNull(type, "type");
         this.payload = Objects.requireNonNull(payload, "payload");
     }
@@ -56,7 +52,7 @@ public final class NetworkMessage implements Serializable {
         return type;
     }
 
-    public Serializable getPayload() {
+    public Object getPayload() {
         return payload;
     }
 }

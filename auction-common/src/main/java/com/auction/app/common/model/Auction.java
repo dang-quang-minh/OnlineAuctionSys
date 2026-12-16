@@ -5,11 +5,6 @@ import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.product.Product;
 import com.auction.app.common.model.user.Seller;
 
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.io.Serial;
-import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,8 +20,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Một phiên đấu giá cho một sản phẩm.
  */
-public class Auction implements Serializable {
-    private static final long serialVersionUID = 1L;
+public class Auction {
     private static final long ANTI_SNIPING_SECONDS = 30;
 
     // ID của phiên (immutable)
@@ -42,49 +36,16 @@ public class Auction implements Serializable {
     private Instant endsAt;
 
     // Khóa riêng của mỗi phiên bảo vệ giá, lịch sử, hạn chót và trạng thái khi có nhiều client.
-    private transient ReentrantLock lock = new ReentrantLock();
+    private final ReentrantLock lock = new ReentrantLock();
 
     // Lịch sử nội bộ được ghi dưới khóa. Bên đọc nhận bản sao qua getBidHistory hoặc snapshot.
     private final List<Bid> bids = new ArrayList<>();
     // Một mã người dùng xuất hiện tối đa một lần, kể cả khi thao tác theo dõi được gửi lại.
-    private Set<String> followerIds = new HashSet<>();
-
+    private final Set<String> followerIds = new HashSet<>();
 
     // Giá đặt cao nhất của phiên (mutable, real-time)
     private double currentPrice;
     private AuctionStatus status = AuctionStatus.OPEN;
-
-    private void readObject(ObjectInputStream in)
-            throws IOException, ClassNotFoundException {
-        in.defaultReadObject();
-        // Snapshot tuần tự hóa của Java bỏ qua khóa transient. Tạo khóa mới sau khi đọc.
-        this.lock = new ReentrantLock();
-        // Snapshot từ trước Week 15 có thể chưa chứa tập người theo dõi.
-        if (followerIds == null) {
-            followerIds = new HashSet<>();
-        }
-    }
-
-    // Sao chép toàn bộ trạng thái khả biến (endsAt, bids, followerIds, currentPrice, status) dưới khóa
-    // để bản ghi tuần tự hóa Java nhất quán kể cả khi có luồng đặt giá/theo dõi đồng thời.
-    @Serial
-    private void writeObject(ObjectOutputStream out) throws IOException {
-        ObjectOutputStream.PutField fields = out.putFields();
-        fields.put("auctionId", auctionId);
-        fields.put("product", product);
-        fields.put("seller", seller);
-        lock.lock();
-        try {
-            fields.put("endsAt", endsAt);
-            fields.put("bids", new ArrayList<>(bids));
-            fields.put("followerIds", new HashSet<>(followerIds));
-            fields.put("currentPrice", currentPrice);
-            fields.put("status", status);
-        } finally {
-            lock.unlock();
-        }
-        out.writeFields();
-    }
 
     // Constructor nhập thông tin chung cho phiên đấu giá
     // và thời điểm kết thúc phiên, đồng thời kiểm tra ngoại lệ phát sinh

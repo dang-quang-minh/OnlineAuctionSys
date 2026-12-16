@@ -16,11 +16,10 @@ import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.observer.Observer;
+import com.auction.app.server.repository.AuctionDataSnapshot;
+import com.auction.app.server.repository.SqlStorageRepository;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,6 +43,7 @@ import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
@@ -474,24 +474,24 @@ class AuctionManagerTest {
     }
 
     @Test
-    void restoredRunningAuctionSchedulesDeadlineAndKeepsItsHistory() throws Exception {
+    void restoredRunningAuctionSchedulesDeadlineAndKeepsItsHistory(@TempDir Path tempDir) throws Exception {
         Instant originalDeadline = Instant.now().plusSeconds(120);
         Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
-        Auction original = new Auction("restored", new Art("P1", "S1", "Art", 100, "Artist"),
-                seller, originalDeadline);
+        Art product = new Art("P1", "S1", "Art", 100, "Artist");
+        Auction original = new Auction("restored", product, seller, originalDeadline);
         original.start();
         original.setFollowedBy("U1", true);
         original.placeBid(150, "U1", Clock.fixed(originalDeadline.minusSeconds(5), ZoneOffset.UTC));
         Instant endsAt = original.getEndsAt();
         assertEquals(originalDeadline.plusSeconds(30), endsAt);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
-            output.writeObject(original);
-        }
-        Auction restored;
-        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            restored = (Auction) input.readObject();
-        }
+
+        String dbPath = tempDir.resolve("auction_restore.db").toString();
+        SqlStorageRepository repository = new SqlStorageRepository();
+        repository.save(dbPath, new AuctionDataSnapshot(
+                Map.of(seller.getId(), seller),
+                Map.of(product.getId(), product),
+                Map.of(original.getAuctionId(), original)));
+        Auction restored = repository.load(dbPath).getAuctions().get("restored");
         ScheduledExecutorService restoredScheduler = mock(ScheduledExecutorService.class);
         try (AuctionManager restoredManager = new AuctionManager(
                 restoredScheduler, Clock.fixed(endsAt.minusSeconds(31), ZoneOffset.UTC))) {
