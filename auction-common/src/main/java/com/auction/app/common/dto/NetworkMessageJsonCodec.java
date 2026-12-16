@@ -3,7 +3,6 @@ package com.auction.app.common.dto;
 import com.auction.app.common.model.AuctionStatus;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.Serializable;
 import java.io.Writer;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -57,7 +56,7 @@ public final class NetworkMessageJsonCodec {
             throw new IllegalArgumentException("Payload " + type + " không được null.");
         }
         Object rawPayload = envelope.get("payload");
-        Serializable payload = decodePayload(type, rawPayload);
+        Object payload = decodePayload(type, rawPayload);
         return new NetworkMessage(type, payload);
     }
 
@@ -237,7 +236,7 @@ public final class NetworkMessageJsonCodec {
     }
 
     // Dựa vào trường type của envelope để giải mã raw JSON sang đúng lớp DTO/List/String tương ứng.
-    private static Serializable decodePayload(String type, Object raw) {
+    private static Object decodePayload(String type, Object raw) {
         return switch (type) {
             case NetworkMessage.LOGIN -> decodeLogin(raw, type);
             case NetworkMessage.LOGIN_RESULT -> decodeLoginResult(raw, type);
@@ -324,7 +323,7 @@ public final class NetworkMessageJsonCodec {
     }
 
     // Giải mã payload AUCTION_LIST: chấp nhận cả tín hiệu chuỗi ("REQUEST"/"REFRESH") và mảng AuctionDTO.
-    private static Serializable decodeAuctionList(Object raw, String type) {
+    private static Object decodeAuctionList(Object raw, String type) {
         if (raw instanceof String signal) {
             return signal;
         }
@@ -346,7 +345,7 @@ public final class NetworkMessageJsonCodec {
                 optionalStatus(obj, "status", context),
                 optionalInstant(obj, "endsAt", context),
                 optionalString(obj, "winnerBidderId", context),
-                bidCount != null ? bidCount : 0);
+                bidCount == null ? 0 : bidCount);
     }
 
     private static AuctionDetailDTO decodeAuctionDetail(Object raw, String type) {

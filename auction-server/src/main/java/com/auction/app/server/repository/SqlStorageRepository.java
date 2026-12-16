@@ -1,6 +1,5 @@
 package com.auction.app.server.repository;
 
-
 import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Product;
@@ -10,10 +9,9 @@ import com.auction.app.server.dao.BidDAO;
 import com.auction.app.server.dao.DatabaseManager;
 import com.auction.app.server.dao.ProductDAO;
 import com.auction.app.server.dao.UserDAO;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.io.IOException;
-import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -63,10 +61,9 @@ public class SqlStorageRepository implements StorageRepository {
     }
 
     @Override
-    public <T extends Serializable> void save(String filePath, T data) throws IOException {
-        // Kiểm tra kiểu dữ liệu đầu vào.
-        if (!(data instanceof AuctionDataSnapshot snapshot)) {
-            throw new IOException("Dữ liệu lưu trữ phải là AuctionDataSnapshot.");
+    public void save(String filePath, AuctionDataSnapshot snapshot) throws IOException {
+        if (snapshot == null) {
+            throw new IOException("Dữ liệu lưu trữ không được null.");
         }
 
         DatabaseManager manager = getManager(filePath);
@@ -104,8 +101,7 @@ public class SqlStorageRepository implements StorageRepository {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public <T extends Serializable> T load(String filePath) throws IOException {
+    public AuctionDataSnapshot load(String filePath) throws IOException {
         if (filePath == null || !Files.exists(Path.of(filePath))) {
             return null;
         }
@@ -125,7 +121,7 @@ public class SqlStorageRepository implements StorageRepository {
                         bids,
                         auction.getFollowerIds());
             }
-            return (T) new AuctionDataSnapshot(users, products, auctions);
+            return new AuctionDataSnapshot(users, products, auctions);
         } catch (SQLException e) {
             throw new IOException("Lỗi khôi phục dữ liệu từ SQLite", e);
         }

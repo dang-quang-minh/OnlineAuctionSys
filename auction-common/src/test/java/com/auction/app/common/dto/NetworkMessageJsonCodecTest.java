@@ -60,7 +60,7 @@ class NetworkMessageJsonCodecTest {
 
         AuctionDTO auction = new AuctionDTO(
                 "AUC-001", "Tranh \"Mùa Thu\" \\ Việt Nam", 1_500_000.5,
-                AuctionStatus.RUNNING, endsAt, "BID-1001");
+                AuctionStatus.RUNNING, endsAt, "BID-1001", 5);
         ProductDetailDTO product = new ProductDetailDTO(
                 "PRD-1", "SEL-1", "VEHICLE", "Xe cổ\n1968", 500_000.0, null, null, 1968);
         BidDTO bid = new BidDTO("BID-99", "AUC-001", "BID-1001", 1_500_000.5, bidTime);
