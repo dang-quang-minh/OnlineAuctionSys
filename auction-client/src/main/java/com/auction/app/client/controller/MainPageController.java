@@ -333,9 +333,24 @@ public class MainPageController {
     // Xử lý sự kiện đăng xuất: ngắt kết nối Socket với máy chủ
     // và điều hướng người dùng quay trở lại màn hình đăng nhập.
     @FXML
-    private void handleLogout(ActionEvent event) throws IOException {
-        AuctionGateway.getInstance().disconnect();
-        ViewNavigator.open("login-view.fxml", (Node) event.getSource());
+    private void handleLogout(ActionEvent event) {
+        Node source = (Node) event.getSource();
+        source.setDisable(true); // Tránh bấm đúp nhiều lần
+
+        // Ngắt kết nối Socket ở luồng nền để không làm đơ giao diện JavaFX
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                AuctionGateway.getInstance().disconnect();
+            } catch (Exception ignored) {
+            }
+        });
+
+        try {
+            ViewNavigator.open("login-view.fxml", source);
+        } catch (IOException e) {
+            source.setDisable(false);
+            showMessage("Lỗi khi quay về màn hình đăng nhập: " + e.getMessage());
+        }
     }
 
     // Chuyển đổi qua lại giữa giao diện Sáng (Light Mode) và Tối (Dark Mode) cho toàn bộ cửa sổ (Scene) hiện tại.
@@ -612,9 +627,15 @@ public class MainPageController {
                     auction.getAuctionId(), Double.NEGATIVE_INFINITY));
 
             Stage stage = (Stage) auctionTable.getScene().getWindow();
-            Scene scene = new Scene(room);
-            ThemeManager.applyCurrentTheme(scene);
-            stage.setScene(scene);
+            Scene scene = stage.getScene();
+            if (scene == null) {
+                scene = new Scene(room);
+                ThemeManager.applyCurrentTheme(scene);
+                stage.setScene(scene);
+            } else {
+                scene.setRoot(room);
+                ThemeManager.applyCurrentTheme(scene);
+            }
         } catch (IOException exception) {
             showMessage("Không thể mở phòng đấu giá: " + exception.getMessage());
         }
