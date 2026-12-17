@@ -231,7 +231,11 @@ public final class AuctionGateway {
     }
 
     public void disconnect() {
-        session.disconnect();
+        synchronized (this) {
+            requestTail = requestTail
+                    .handle((ignored, err) -> (Void) null)
+                    .thenRunAsync(session::disconnect, executor);
+        }
     }
 
     // Xếp hàng tuần tự các yêu cầu mạng (FIFO):

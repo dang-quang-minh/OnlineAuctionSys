@@ -141,6 +141,8 @@ public class AdminUserController {
         });
 
         String currentAdminId = AuctionGateway.getInstance().getCurrentUserId();
+        actionColumn.setCellValueFactory(cell -> new SimpleStringProperty(
+                cell.getValue().userId() + ":" + cell.getValue().active()));
         actionColumn.setCellFactory(col -> new TableCell<>() {
             private final Button toggleLockButton = new Button();
             private final HBox box = new HBox(toggleLockButton);
@@ -151,10 +153,11 @@ public class AdminUserController {
                 box.setAlignment(Pos.CENTER);
                 protectedLabel.getStyleClass().add("admin-protected-label");
                 toggleLockButton.setMinWidth(84);
-                // Khi Admin bấm nút, lấy thông tin người dùng tại dòng đó và mở hộp thoại xác nhận khóa/mở khóa.
                 toggleLockButton.setOnAction(event -> {
-                    UserSummaryDTO selected = getTableView().getItems().get(getIndex());
-                    confirmAndToggleLock(selected);
+                    int index = getIndex();
+                    if (index >= 0 && index < getTableView().getItems().size()) {
+                        confirmAndToggleLock(getTableView().getItems().get(index));
+                    }
                 });
             }
 
