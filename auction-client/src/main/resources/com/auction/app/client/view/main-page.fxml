@@ -79,7 +79,7 @@
 
                 <TableView fx:id="auctionTable" VBox.vgrow="ALWAYS" styleClass="table-view">
                     <columns>
-                        <TableColumn fx:id="productColumn" minWidth="200.0" prefWidth="305.0"
+                        <TableColumn fx:id="productColumn" minWidth="170.0" prefWidth="240.0"
                                      text="SẢN PHẨM">
                             <cellValueFactory><PropertyValueFactory property="productName" /></cellValueFactory>
                         </TableColumn>
@@ -96,7 +96,7 @@
                                      text="TRẠNG THÁI">
                             <cellValueFactory><PropertyValueFactory property="status" /></cellValueFactory>
                         </TableColumn>
-                        <TableColumn fx:id="actionColumn" minWidth="150.0" prefWidth="175.0"
+                        <TableColumn fx:id="actionColumn" minWidth="210.0" prefWidth="240.0"
                                      text="THAO TÁC">
                             <cellValueFactory><PropertyValueFactory property="action" /></cellValueFactory>
                         </TableColumn>
