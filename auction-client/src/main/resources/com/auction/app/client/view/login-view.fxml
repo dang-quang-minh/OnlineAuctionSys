@@ -19,7 +19,7 @@
         <!-- 2/3 BÊN TRÁI: THÔNG TIN HỆ THỐNG VÀ HƯỚNG DẪN CẦN THIẾT -->
         <VBox prefWidth="620.0" styleClass="info-panel-2-3" spacing="22" HBox.hgrow="ALWAYS">
             <HBox alignment="CENTER_LEFT">
-                <Label styleClass="app-title" text="ĐẤU GIÁ NHANH GỌN" />
+                <Label styleClass="app-title" text="OutOfMoneyError" />
                 <Region HBox.hgrow="ALWAYS" />
                 <Button mnemonicParsing="false" onAction="#handleToggleTheme"
                         styleClass="btn-theme-toggle" text="🌓 Giao Diện" />

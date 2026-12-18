@@ -7,7 +7,7 @@ import java.time.Instant;
 
 public record AuctionDTO(String auctionId, String productName, double currentPrice,
                          AuctionStatus status, Instant endsAt, String winnerBidderId,
-                         int bidCount) {
+                         int bidCount, String winnerUsername) {
     public AuctionDTO(
             String auctionId,
             String productName,
@@ -15,6 +15,22 @@ public record AuctionDTO(String auctionId, String productName, double currentPri
             AuctionStatus status,
             Instant endsAt,
             String winnerBidderId) {
-        this(auctionId, productName, currentPrice, status, endsAt, winnerBidderId, 0);
+        this(auctionId, productName, currentPrice, status, endsAt, winnerBidderId, 0, null);
+    }
+
+    public AuctionDTO(
+            String auctionId,
+            String productName,
+            double currentPrice,
+            AuctionStatus status,
+            Instant endsAt,
+            String winnerBidderId,
+            int bidCount) {
+        this(auctionId, productName, currentPrice, status, endsAt, winnerBidderId, bidCount, null);
+    }
+
+    /** Trả về tên đăng nhập người thắng để hiển thị; dự phòng mã người dùng nếu chưa có username. */
+    public String displayWinner() {
+        return winnerUsername != null && !winnerUsername.isBlank() ? winnerUsername : winnerBidderId;
     }
 }

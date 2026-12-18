@@ -136,8 +136,12 @@ public final class ServerLauncher {
                     saveSnapshotAction);
         }
 
-        // Gắn callback lưu tổng hợp vào AccountService để mọi lần đăng ký/khóa/mở khóa không ghi đè mất phiên
-        accountService.setOnStateChanged(saveSnapshotAction);
+        // Đồng bộ toàn bộ user hiện có (kể cả tài khoản mẫu) và user đăng ký mới sang AuctionManager.
+        accountService.getAllUsers().values().forEach(auctionManager::registerUser);
+        accountService.setOnStateChanged(() -> {
+            accountService.getAllUsers().values().forEach(auctionManager::registerUser);
+            saveSnapshotAction.run();
+        });
 
         // Kiểm tra sản phẩm có đang thuộc phiên OPEN/RUNNING hay không để chặn sửa/xóa (tích hợp Job 4)
         Predicate<String> inAuctionChecker = productId -> auctionManager.getActiveAuctions().values().stream()
