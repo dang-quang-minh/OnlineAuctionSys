@@ -21,14 +21,18 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.Separator;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
@@ -229,7 +233,8 @@ public class MainPageController {
                 container.setMaxWidth(Double.MAX_VALUE);
                 setAlignment(Pos.CENTER);
                 viewButton.setMinWidth(64);
-                payRowButton.setMinWidth(78);
+                payRowButton.setMinWidth(Region.USE_PREF_SIZE);
+                payRowButton.setPrefWidth(104);
                 cancelButton.setMinWidth(64);
                 viewButton.getStyleClass().add("btn-action-table");
                 viewButton.setOnAction(event -> showAuction(getTableView()
@@ -573,37 +578,55 @@ public class MainPageController {
     }
 
     // Xử lý sự kiện hủy phiên đấu giá:
-    // hiển thị hộp thoại xác nhận trước khi gửi yêu cầu hủy phiên lên Server.
+    // hiển thị hộp thoại xác nhận đồng bộ giao diện trước khi gửi yêu cầu hủy phiên lên Server.
     private void handleCancelAuction(AuctionViewData auction) {
         if (auction == null) {
             return;
         }
 
-        // Khởi tạo hộp thoại xác nhận.
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        ButtonType closeButton = new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType confirmButton = new ButtonType("Xác nhận hủy", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> confirm = new Dialog<>();
         DialogStyler.apply(confirm, auctionTable);
         confirm.setTitle("Hủy phiên đấu giá");
-        confirm.setHeaderText("Xác nhận hủy phiên: " + auction.getAuctionId());
-        confirm.setContentText("Bạn có chắc chắn muốn hủy phiên đấu giá cho sản phẩm \""
-                + auction.getProductName() + "\" không?");
+        confirm.setHeaderText("Xác nhận hủy phiên đấu giá?");
 
-        // Hiển thị hộp thoại chờ người dùng lựa chọn; chỉ gửi lệnh lên Server khi nhấn nút OK.
-        confirm.showAndWait().ifPresent(btn -> {
-            if (btn == ButtonType.OK) {
-                try {
-                    ClientSession.getInstance().cancelAuction(
-                            auction.getAuctionId(),
-                            res -> javafx.application.Platform.runLater(() -> {
-                                showMessage(res.success()
-                                        ? "Đã hủy phiên đấu giá thành công."
-                                        : res.message());
-                            }),
-                            err -> javafx.application.Platform.runLater(
-                                    () -> showMessage("Lỗi: " + err))
-                    );
-                } catch (IOException e) {
-                    showMessage("Lỗi gửi yêu cầu hủy phiên: " + e.getMessage());
-                }
+        Label productLabel = new Label(auction.getProductName());
+        productLabel.getStyleClass().add("pay-dialog-product");
+        productLabel.setWrapText(true);
+        Label metaLabel = new Label("Mã phiên: #" + auction.getAuctionId()
+                + "  ·  Giá hiện tại: " + auction.getCurrentPrice());
+        metaLabel.getStyleClass().add("pay-dialog-meta");
+        VBox card = new VBox(6, productLabel, metaLabel);
+        card.getStyleClass().add("pay-dialog-card");
+
+        Label noteLabel = new Label("Phiên sẽ dừng ngay lập tức và không thể khôi phục.");
+        noteLabel.getStyleClass().add("pay-dialog-note");
+        noteLabel.setWrapText(true);
+
+        VBox content = new VBox(10, card, noteLabel);
+        content.setPrefWidth(360);
+        confirm.getDialogPane().setContent(content);
+        confirm.getDialogPane().getButtonTypes().setAll(closeButton, confirmButton);
+
+        Node confirmNode = confirm.getDialogPane().lookupButton(confirmButton);
+        confirmNode.getStyleClass().add("dialog-danger-btn");
+        ((Button) confirmNode).setDefaultButton(true);
+
+        confirm.showAndWait().filter(confirmButton::equals).ifPresent(ignored -> {
+            try {
+                ClientSession.getInstance().cancelAuction(
+                        auction.getAuctionId(),
+                        res -> javafx.application.Platform.runLater(() -> {
+                            showMessage(res.success()
+                                    ? "Đã hủy phiên đấu giá thành công."
+                                    : res.message());
+                        }),
+                        err -> javafx.application.Platform.runLater(
+                                () -> showMessage("Lỗi: " + err))
+                );
+            } catch (IOException e) {
+                showMessage("Lỗi gửi yêu cầu hủy phiên: " + e.getMessage());
             }
         });
     }
@@ -653,29 +676,62 @@ public class MainPageController {
         if (auction == null) {
             return;
         }
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+
+        ButtonType cancelButton = new ButtonType("Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType payButton = new ButtonType("Xác nhận thanh toán", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> confirm = new Dialog<>();
         DialogStyler.apply(confirm, auctionTable);
         confirm.setTitle("Xác nhận thanh toán");
-        confirm.setHeaderText("Thanh toán phiên: " + auction.getAuctionId());
-        confirm.setContentText("Xác nhận thanh toán cho sản phẩm \""
-                + auction.getProductName() + "\"?");
+        confirm.setHeaderText("Xác nhận thanh toán");
 
-        confirm.showAndWait().ifPresent(btn -> {
-            if (btn == ButtonType.OK) {
-                showMessage("Đang xử lý thanh toán...");
-                try {
-                    ClientSession.getInstance().payAuction(
-                            auction.getAuctionId(),
-                            res -> javafx.application.Platform.runLater(() -> {
-                                showMessage(res.message());
-                                refreshAuctions();
-                            }),
-                            err -> javafx.application.Platform.runLater(
-                                    () -> showMessage("Lỗi thanh toán: " + err))
-                    );
-                } catch (IOException e) {
-                    showMessage("Lỗi kết nối thanh toán: " + e.getMessage());
-                }
+        Label productLabel = new Label(auction.getProductName());
+        productLabel.getStyleClass().add("pay-dialog-product");
+        productLabel.setWrapText(true);
+
+        Label idLabel = new Label("Mã phiên: #" + auction.getAuctionId());
+        idLabel.getStyleClass().add("pay-dialog-meta");
+
+        Separator separator = new Separator();
+        separator.setOpacity(0.2);
+
+        Label priceCaption = new Label("Tổng thanh toán");
+        priceCaption.getStyleClass().add("pay-dialog-meta");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Label priceValue = new Label(auction.getCurrentPrice());
+        priceValue.getStyleClass().add("pay-dialog-price");
+        HBox priceRow = new HBox(10, priceCaption, spacer, priceValue);
+        priceRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox card = new VBox(8, productLabel, idLabel, separator, priceRow);
+        card.getStyleClass().add("pay-dialog-card");
+
+        Label noteLabel = new Label("Sau khi xác nhận, phiên sẽ chuyển sang trạng thái Đã thanh toán.");
+        noteLabel.getStyleClass().add("pay-dialog-note");
+        noteLabel.setWrapText(true);
+
+        VBox content = new VBox(10, card, noteLabel);
+        content.setPrefWidth(370);
+        confirm.getDialogPane().setContent(content);
+        confirm.getDialogPane().getButtonTypes().setAll(cancelButton, payButton);
+
+        Node payNode = confirm.getDialogPane().lookupButton(payButton);
+        ((Button) payNode).setDefaultButton(true);
+
+        confirm.showAndWait().filter(payButton::equals).ifPresent(ignored -> {
+            showMessage("Đang xử lý thanh toán...");
+            try {
+                ClientSession.getInstance().payAuction(
+                        auction.getAuctionId(),
+                        res -> javafx.application.Platform.runLater(() -> {
+                            showMessage(res.message());
+                            refreshAuctions();
+                        }),
+                        err -> javafx.application.Platform.runLater(
+                                () -> showMessage("Lỗi thanh toán: " + err))
+                );
+            } catch (IOException e) {
+                showMessage("Lỗi kết nối thanh toán: " + e.getMessage());
             }
         });
     }
