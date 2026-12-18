@@ -14,16 +14,16 @@ import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
@@ -341,13 +341,36 @@ public class SellerProductController {
         }
 
         // Hiển thị hộp thoại xác nhận (đồng bộ giao diện Light/Dark theme qua DialogStyler) để tránh thao tác xóa nhầm.
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        ButtonType cancelButton = new ButtonType("Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType deleteConfirmButton = new ButtonType("Xóa sản phẩm", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> confirm = new Dialog<>();
         DialogStyler.apply(confirm, productTable);
         confirm.setTitle("Xác nhận xóa");
-        confirm.setHeaderText("Xóa sản phẩm \"" + selectedProduct.name() + "\"?");
-        confirm.setContentText("Thao tác này không thể hoàn tác.");
+        confirm.setHeaderText("Xóa sản phẩm khỏi kho?");
+
+        NumberFormat currencyFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
+        Label productLabel = new Label(selectedProduct.name());
+        productLabel.getStyleClass().add("pay-dialog-product");
+        productLabel.setWrapText(true);
+        Label metaLabel = new Label("Mã SP: " + shortProductId(selectedProduct.productId())
+                + "  ·  Giá khởi điểm: " + currencyFormat.format(selectedProduct.startingPrice()) + " đ");
+        metaLabel.getStyleClass().add("pay-dialog-meta");
+        VBox card = new VBox(6, productLabel, metaLabel);
+        card.getStyleClass().add("pay-dialog-card");
+
+        Label noteLabel = new Label("Thao tác này không thể hoàn tác.");
+        noteLabel.getStyleClass().add("pay-dialog-note");
+
+        VBox content = new VBox(10, card, noteLabel);
+        content.setPrefWidth(360);
+        confirm.getDialogPane().setContent(content);
+        confirm.getDialogPane().getButtonTypes().setAll(cancelButton, deleteConfirmButton);
+        Node deleteNode = confirm.getDialogPane().lookupButton(deleteConfirmButton);
+        deleteNode.getStyleClass().add("dialog-danger-btn");
+        ((Button) deleteNode).setDefaultButton(true);
+
         Optional<ButtonType> choice = confirm.showAndWait();
-        if (choice.isEmpty() || choice.get() != ButtonType.OK) {
+        if (choice.isEmpty() || choice.get() != deleteConfirmButton) {
             return;
         }
 
@@ -490,14 +513,40 @@ public class SellerProductController {
 
         // 2. Mở hộp thoại nhập liệu (mặc định gợi ý 60 phút)
         // kèm thông tin tóm tắt sản phẩm, đồng thời áp dụng Theme Sáng/Tối qua DialogStyler.
-        TextInputDialog dialog = new TextInputDialog("60");
+        ButtonType cancelButton = new ButtonType("Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType openButton = new ButtonType("Mở phiên", ButtonBar.ButtonData.OK_DONE);
+        Dialog<String> dialog = new Dialog<>();
         DialogStyler.apply(dialog, productTable);
         dialog.setTitle("Mở phiên đấu giá");
-        dialog.setHeaderText("Sản phẩm: " + selected.name()
-                + " (Giá khởi điểm: " + selected.startingPrice() + ")");
-        dialog.setContentText("Thời lượng đấu giá (phút):");
+        dialog.setHeaderText("Thiết lập phiên đấu giá mới");
 
-        // 3. Xử lý kết quả khi người dùng nhấn OK trên hộp thoại:
+        NumberFormat currencyFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
+        Label productLabel = new Label(selected.name());
+        productLabel.getStyleClass().add("pay-dialog-product");
+        productLabel.setWrapText(true);
+        Label metaLabel = new Label("Giá khởi điểm: " + currencyFormat.format(selected.startingPrice()) + " đ");
+        metaLabel.getStyleClass().add("pay-dialog-meta");
+        VBox card = new VBox(6, productLabel, metaLabel);
+        card.getStyleClass().add("pay-dialog-card");
+
+        Label durationLabel = new Label("Thời lượng đấu giá (phút)");
+        durationLabel.getStyleClass().add("pay-dialog-note");
+        TextField durationField = new TextField("60");
+        durationField.setPromptText("Ví dụ: 15, 30, 60...");
+
+        VBox content = new VBox(10, card, durationLabel, durationField);
+        content.setPrefWidth(360);
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getButtonTypes().setAll(cancelButton, openButton);
+        Node openNode = dialog.getDialogPane().lookupButton(openButton);
+        ((Button) openNode).setDefaultButton(true);
+        dialog.setResultConverter(button -> button == openButton ? durationField.getText() : null);
+        Platform.runLater(() -> {
+            durationField.requestFocus();
+            durationField.selectAll();
+        });
+
+        // 3. Xử lý kết quả khi người dùng nhấn Mở phiên trên hộp thoại:
         dialog.showAndWait().ifPresent(input -> {
             // Kiểm tra định dạng số nguyên và đảm bảo thời lượng phải lớn hơn 0 phút.
             long durationMinutes;
