@@ -1,5 +1,7 @@
 # OnlineAuctionSys
 
+[![Java CI with Maven](https://github.com/dang-quang-minh/OnlineAuctionSys/actions/workflows/ci.yml/badge.svg)](https://github.com/dang-quang-minh/OnlineAuctionSys/actions/workflows/ci.yml)
+
 Bài tập lớn môn **Lập trình nâng cao** — **Nhóm 7, lớp CS2043_3**.
 
 ---
@@ -102,7 +104,7 @@ Mỗi gói tin `NetworkMessage` truyền qua TCP Socket là **đúng 1 dòng JSO
 - Tạo phiên đấu giá thống nhất dùng `CREATE_AUCTION` với `CreateAuctionRequestDTO(productId, durationMinutes)` (tính bằng phút) và phản hồi `CREATE_AUCTION_RESULT` với `ProductResultDTO(auctionId, success, message)`.
 
 ### Sơ đồ lớp tổng hợp (UML)
-Xem sơ đồ chi tiết tại [`Sơ đồ lớp và phân công công việc/UML-tong-hop.png`](S%C6%A1%20%C4%91%E1%BB%93%20l%E1%BB%9Bp%20v%C3%A0%20ph%C3%A2n%20c%C3%B4ng%20c%C3%B4ng%20vi%E1%BB%87c/UML-tong-hop.png).
+[![Sơ đồ lớp UML tổng hợp](S%C6%A1%20%C4%91%E1%BB%93%20l%E1%BB%9Bp%20v%C3%A0%20ph%C3%A2n%20c%C3%B4ng%20c%C3%B4ng%20vi%E1%BB%87c/UML-tong-hop.png)](S%C6%A1%20%C4%91%E1%BB%93%20l%E1%BB%9Bp%20v%C3%A0%20ph%C3%A2n%20c%C3%B4ng%20c%C3%B4ng%20vi%E1%BB%87c/UML-tong-hop.png)
 
 ---
 
@@ -134,14 +136,12 @@ Lệnh trên sẽ biên dịch cả 3 module, chạy toàn bộ bộ kiểm th�
 
 **Cách 1 — Chạy bằng dòng lệnh (Windows PowerShell):**
 ```powershell
-.\mvnw.cmd -B clean install -DskipTests
-.\mvnw.cmd -pl auction-server org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/runtime-classpath.txt
-$serverDeps = Get-Content auction-server\target\runtime-classpath.txt
-java -cp "auction-server\target\classes;$serverDeps" com.auction.app.server.ServerLauncher 5050
+.\mvnw.cmd -B -pl auction-server -am clean package -DskipTests
+java -jar auction-server\target\auction-server.jar 5050
 ```
 
-*(Trên Linux/macOS: dùng `./mvnw` và đổi dấu `;` thành `:` trong tham số `-cp`.)*  
 Tham số tùy chọn: `ServerLauncher [port] [duong-dan-file.db]` (mặc định cổng `5050` và lưu SQLite tại `data/auction.db`).
+GitHub Actions cũng lưu file `auction-server.jar` trong artifact `auction-server` sau khi CI build thành công.
 
 **Cách 2 — Chạy trên IntelliJ IDEA:**  
 Mở `auction-server/src/main/java/com/auction/app/server/ServerLauncher.java` và bấm nút **Run** (`main`).
