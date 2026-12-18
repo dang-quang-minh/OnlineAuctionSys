@@ -4,6 +4,8 @@ import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.AuctionEndDTO;
 import com.auction.app.common.dto.AuctionCreateDTO;
 import com.auction.app.common.dto.AuctionDTO;
+import com.auction.app.common.dto.AuctionDetailDTO;
+import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
 import com.auction.app.common.exception.AuctionClosedException;
@@ -12,20 +14,19 @@ import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.AuctionStatus;
 import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Art;
+import com.auction.app.common.model.user.Bidder;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.observer.Observer;
+import com.auction.app.server.repository.AuctionDataSnapshot;
+import com.auction.app.server.repository.SqlStorageRepository;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -43,13 +44,14 @@ import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -120,6 +122,41 @@ class AuctionManagerTest {
     }
 
     @Test
+    void sellerCreatesAuctionAndEachUserTracksItIndependently() throws Exception {
+        AuctionHandler handler = new AuctionHandler(manager);
+        Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
+        Art product = new Art("P1", seller.getId(), "Demo", 100, "Artist");
+        Seller otherSeller = new Seller("S2", "other", "demo", "other@example.com");
+        CreateAuctionRequestDTO request = new CreateAuctionRequestDTO(product.getId(), 2);
+        assertThrows(IllegalArgumentException.class, () -> handler.createAuction(request, otherSeller, product));
+        assertThrows(IllegalArgumentException.class, () -> handler.setAuctionFollowed("U1", "missing", true));
+
+        AuctionDTO created = handler.createAuction(request, seller, product);
+        String auctionId = created.auctionId();
+        assertThrows(IllegalArgumentException.class, () -> handler.setAuctionFollowed(" ", auctionId, true));
+
+        handler.setAuctionFollowed("U1", auctionId, true);
+        handler.setAuctionFollowed("U1", auctionId, true);
+        assertEquals(List.of(created), handler.getFollowedAuctions("U1"));
+        assertTrue(handler.getFollowedAuctions("U2").isEmpty());
+
+        BidDTO firstBid = manager.processBid(auctionId, new BidRequestDTO(auctionId, "U1", 150));
+        BidDTO secondBid = manager.processBid(auctionId, new BidRequestDTO(auctionId, "U2", 200));
+        AuctionDetailDTO detail = handler.getAuctionDetail(auctionId);
+
+        assertEquals(List.of(firstBid, secondBid), detail.bids());
+        assertEquals(200, detail.auction().currentPrice());
+        assertEquals("U2", detail.auction().winnerBidderId());
+        assertEquals(created.endsAt(), detail.auction().endsAt());
+        assertEquals(List.of(detail.auction()), handler.getFollowedAuctions("U1"));
+
+        handler.setAuctionFollowed("U2", auctionId, true);
+        handler.setAuctionFollowed("U1", auctionId, false);
+        assertTrue(handler.getFollowedAuctions("U1").isEmpty());
+        assertEquals(List.of(detail.auction()), handler.getFollowedAuctions("U2"));
+    }
+
+    @Test
     void duplicateIdDoesNotReplaceOriginalOrCreateAnotherTimer() {
         Auction original = auction("A1", AuctionStatus.RUNNING);
         manager.createAuction(original);
@@ -150,7 +187,7 @@ class AuctionManagerTest {
     void successfulBidCallsModelOnceAndPublishesExactReturnedBid() throws Exception {
         Auction auction = auction("A1", AuctionStatus.RUNNING);
         Bid bid = bid("server-bid-id", "U1", 150, NOW.minusSeconds(1));
-        when(auction.placeBid(150, "U1")).thenReturn(bid);
+        when(auction.placeBid(150, "U1", CLOCK)).thenReturn(bid);
         manager.createAuction(auction);
         Observer observer = mock(Observer.class);
         manager.registerObserver(observer);
@@ -158,7 +195,7 @@ class AuctionManagerTest {
         BidDTO result = manager.processBid("A1", new BidRequestDTO("A1", "U1", 150));
 
         assertEquals(new BidDTO("server-bid-id", "A1", "U1", 150, NOW.minusSeconds(1)), result);
-        verify(auction).placeBid(150, "U1");
+        verify(auction).placeBid(150, "U1", CLOCK);
         ArgumentCaptor<NetworkMessage> event = ArgumentCaptor.forClass(NetworkMessage.class);
         verify(observer).update(event.capture());
         assertEquals(NetworkMessage.NEW_BID, event.getValue().getType());
@@ -169,7 +206,7 @@ class AuctionManagerTest {
     void invalidBidPropagatesSameExceptionAndDoesNotPublish() throws Exception {
         Auction auction = auction("A1", AuctionStatus.RUNNING);
         InvalidBidException failure = new InvalidBidException("Giá đặt quá thấp.");
-        when(auction.placeBid(50, "U1")).thenThrow(failure);
+        when(auction.placeBid(50, "U1", CLOCK)).thenThrow(failure);
         manager.createAuction(auction);
         Observer observer = mock(Observer.class);
         manager.registerObserver(observer);
@@ -177,7 +214,7 @@ class AuctionManagerTest {
         assertSame(failure, assertThrows(InvalidBidException.class,
                 () -> manager.processBid("A1", new BidRequestDTO("A1", "U1", 50))));
 
-        verify(auction).placeBid(50, "U1");
+        verify(auction).placeBid(50, "U1", CLOCK);
         verifyNoInteractions(observer);
     }
 
@@ -185,7 +222,7 @@ class AuctionManagerTest {
     void closedAuctionPropagatesModelExceptionAndDoesNotPublish() throws Exception {
         Auction auction = auction("A1", AuctionStatus.FINISHED);
         AuctionClosedException failure = new AuctionClosedException("Phiên đã kết thúc.");
-        when(auction.placeBid(150, "U1")).thenThrow(failure);
+        when(auction.placeBid(150, "U1", CLOCK)).thenThrow(failure);
         manager.createAuction(auction);
         Observer observer = mock(Observer.class);
         manager.registerObserver(observer);
@@ -208,7 +245,7 @@ class AuctionManagerTest {
         assertThrows(IllegalArgumentException.class,
                 () -> manager.processBid("A1", new BidRequestDTO("other", "U1", 150)));
 
-        verify(auction, never()).placeBid(anyDouble(), anyString());
+        verify(auction, never()).placeBid(anyDouble(), anyString(), eq(CLOCK));
         verifyNoInteractions(observer);
     }
 
@@ -249,7 +286,7 @@ class AuctionManagerTest {
     void failingObserverDoesNotHideAcceptedBidOrBlockOtherObservers() throws Exception {
         Auction auction = auction("A1", AuctionStatus.RUNNING);
         Bid acceptedBid = bid("B1", "U1", 150, NOW);
-        when(auction.placeBid(150, "U1")).thenReturn(acceptedBid);
+        when(auction.placeBid(150, "U1", CLOCK)).thenReturn(acceptedBid);
         manager.createAuction(auction);
         Observer broken = mock(Observer.class);
         Observer healthy = mock(Observer.class);
@@ -262,7 +299,7 @@ class AuctionManagerTest {
         assertEquals("B1", result.bidId());
         verify(broken).update(any(NetworkMessage.class));
         verify(healthy).update(any(NetworkMessage.class));
-        verify(auction).placeBid(150, "U1");
+        verify(auction).placeBid(150, "U1", CLOCK);
     }
 
     @Test
@@ -273,9 +310,75 @@ class AuctionManagerTest {
         manager.createAuction(auction);
 
         verify(scheduler).schedule(any(Runnable.class), eq(10_000_000_123L), eq(TimeUnit.NANOSECONDS));
-        verify(auction, never()).finish();
+        verify(auction, never()).finishIfDue(any());
         deadlineTask().run();
-        verify(auction).finish();
+        verify(auction).finishIfDue(NOW);
+    }
+
+    @Test
+    void validLastSecondBidsExtendDeadlineAndOnlyFinalDeadlineClosesAuction() throws Exception {
+        Instant originalDeadline = Instant.now().plusSeconds(120);
+        // Điều khiển đồng hồ để kiểm tra đúng các mốc thời gian trong một lượt chạy test.
+        AtomicReference<Instant> now = new AtomicReference<>(originalDeadline.minusSeconds(60));
+        Clock currentClock = mock(Clock.class);
+        when(currentClock.instant()).thenAnswer(call -> now.get());
+        Art product = new Art("P1", "S1", "Demo", 100, "Artist");
+        Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
+        Auction auction = new Auction("A1", product, seller, originalDeadline);
+        auction.start();
+
+        try (AuctionManager timedManager = new AuctionManager(scheduler, currentClock)) {
+            timedManager.createAuction(auction);
+            AuctionHandler handler = new AuctionHandler(timedManager);
+            List<NetworkMessage> events = new ArrayList<>();
+            timedManager.registerObserver(events::add);
+            timedManager.processBid("A1", new BidRequestDTO("A1", "U1", 150));
+            assertEquals(originalDeadline, auction.getEndsAt());
+
+            now.set(originalDeadline.minusSeconds(30));
+            assertThrows(InvalidBidException.class,
+                    () -> timedManager.processBid("A1", new BidRequestDTO("A1", "U2", 150)));
+            assertEquals(originalDeadline, auction.getEndsAt());
+            assertEquals(1, events.size());
+
+            BidDTO firstExtension = timedManager.processBid("A1", new BidRequestDTO("A1", "U2", 200));
+            Instant extendedDeadline = originalDeadline.plusSeconds(30);
+            assertEquals(extendedDeadline, handler.getAuctionDetail("A1").auction().endsAt());
+            assertEquals(firstExtension, events.get(1).getPayload());
+            assertEquals("REFRESH", events.get(2).getPayload());
+
+            // Kích hoạt tác vụ cũ đúng hạn ban đầu để kiểm tra việc đặt lịch lại.
+            now.set(originalDeadline);
+            deadlineTask().run();
+            assertEquals(AuctionStatus.RUNNING, auction.getStatus());
+            assertEquals(3, events.size());
+
+            now.set(originalDeadline.plusSeconds(1));
+            BidDTO secondExtension = timedManager.processBid("A1", new BidRequestDTO("A1", "U1", 250));
+            Instant finalDeadline = originalDeadline.plusSeconds(60);
+            assertEquals(finalDeadline, auction.getEndsAt());
+
+            now.set(extendedDeadline);
+            deadlineTasks(2).get(1).run();
+            assertEquals(AuctionStatus.RUNNING, auction.getStatus());
+            assertEquals(5, events.size());
+
+            now.set(finalDeadline);
+            assertThrows(AuctionClosedException.class,
+                    () -> timedManager.processBid("A1", new BidRequestDTO("A1", "U2", 300)));
+            Runnable finalCheck = deadlineTasks(3).get(2);
+            finalCheck.run();
+            finalCheck.run();
+            assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+            assertEquals(finalDeadline, auction.getEndsAt());
+            assertEquals(secondExtension, events.get(3).getPayload());
+            assertEquals(new AuctionEndDTO("A1", "U1", 250, finalDeadline), events.get(5).getPayload());
+            assertEquals(List.of(NetworkMessage.NEW_BID, NetworkMessage.NEW_BID, NetworkMessage.AUCTION_LIST,
+                            NetworkMessage.NEW_BID, NetworkMessage.AUCTION_LIST, NetworkMessage.AUCTION_ENDED),
+                    events.stream().map(NetworkMessage::getType).toList());
+            verify(scheduler, times(2)).schedule(any(Runnable.class), eq(TimeUnit.SECONDS.toNanos(30)),
+                    eq(TimeUnit.NANOSECONDS));
+        }
     }
 
     @Test
@@ -291,8 +394,8 @@ class AuctionManagerTest {
     @Test
     void deadlinePublishesWinnerAndFinalPriceOnce() {
         Auction auction = auction("A1", AuctionStatus.RUNNING);
-        Bid winningBid = bid("B1", "U1", 150, NOW);
-        when(auction.getWinningBid()).thenReturn(Optional.of(winningBid));
+        when(auction.getStatus()).thenReturn(AuctionStatus.RUNNING, AuctionStatus.RUNNING, AuctionStatus.FINISHED);
+        when(auction.getWinnerBidderId()).thenReturn("U1");
         when(auction.getCurrentPrice()).thenReturn(150.0);
         Observer observer = mock(Observer.class);
         manager.registerObserver(observer);
@@ -307,9 +410,9 @@ class AuctionManagerTest {
     }
 
     @Test
-    void deadlinePublishesNoWinnerWhenNoBidsExist() {
+    void deadlineCancelsAndPublishesRefreshWhenNoBidsExist() {
         Auction auction = auction("A1", AuctionStatus.RUNNING);
-        when(auction.getWinningBid()).thenReturn(Optional.empty());
+        when(auction.getStatus()).thenReturn(AuctionStatus.RUNNING, AuctionStatus.RUNNING, AuctionStatus.CANCELED);
         when(auction.getCurrentPrice()).thenReturn(100.0);
         Observer observer = mock(Observer.class);
         manager.registerObserver(observer);
@@ -319,23 +422,25 @@ class AuctionManagerTest {
 
         ArgumentCaptor<NetworkMessage> message = ArgumentCaptor.forClass(NetworkMessage.class);
         verify(observer).update(message.capture());
-        assertEquals(new AuctionEndDTO("A1", null, 100.0, NOW), message.getValue().getPayload());
+        assertEquals(NetworkMessage.AUCTION_LIST, message.getValue().getType());
+        assertEquals("REFRESH", message.getValue().getPayload());
     }
 
     @Test
     void acceptedBidIsDeliveredBeforeAuctionEndedEvenWhenAnObserverIsSlow() throws Exception {
         Auction auction = auction("A1", AuctionStatus.RUNNING);
+        when(auction.getStatus()).thenReturn(AuctionStatus.RUNNING, AuctionStatus.RUNNING, AuctionStatus.FINISHED);
         Bid accepted = bid("B1", "U1", 150, NOW);
-        when(auction.placeBid(150, "U1")).thenReturn(accepted);
-        when(auction.getWinningBid()).thenReturn(Optional.of(accepted));
+        when(auction.placeBid(150, "U1", CLOCK)).thenReturn(accepted);
+        when(auction.getWinnerBidderId()).thenReturn("U1");
         when(auction.getCurrentPrice()).thenReturn(150.0);
         CountDownLatch bidObserverEntered = new CountDownLatch(1);
         CountDownLatch releaseBidObserver = new CountDownLatch(1);
         CountDownLatch finished = new CountDownLatch(1);
         doAnswer(call -> {
             finished.countDown();
-            return null;
-        }).when(auction).finish();
+            return true;
+        }).when(auction).finishIfDue(NOW);
         manager.createAuction(auction);
         Runnable deadline = deadlineTask();
         List<String> received = new CopyOnWriteArrayList<>();
@@ -371,27 +476,33 @@ class AuctionManagerTest {
     }
 
     @Test
-    void restoredRunningAuctionSchedulesDeadlineAndKeepsItsHistory() throws Exception {
-        Instant endsAt = Instant.now().plusSeconds(120);
+    void restoredRunningAuctionSchedulesDeadlineAndKeepsItsHistory(@TempDir Path tempDir) throws Exception {
+        Instant originalDeadline = Instant.now().plusSeconds(120);
         Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
-        Auction original = new Auction("restored", new Art("P1", "S1", "Art", 100, "Artist"),
-                seller, endsAt);
+        Art product = new Art("P1", "S1", "Art", 100, "Artist");
+        Auction original = new Auction("restored", product, seller, originalDeadline);
         original.start();
-        original.placeBid(150, "U1");
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
-            output.writeObject(original);
-        }
-        Auction restored;
-        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            restored = (Auction) input.readObject();
-        }
+        original.setFollowedBy("U1", true);
+        original.placeBid(150, "U1", Clock.fixed(originalDeadline.minusSeconds(5), ZoneOffset.UTC));
+        Instant endsAt = original.getEndsAt();
+        assertEquals(originalDeadline.plusSeconds(30), endsAt);
+
+        String dbPath = tempDir.resolve("auction_restore.db").toString();
+        SqlStorageRepository repository = new SqlStorageRepository();
+        repository.save(dbPath, new AuctionDataSnapshot(
+                Map.of(seller.getId(), seller),
+                Map.of(product.getId(), product),
+                Map.of(original.getAuctionId(), original)));
+        Auction restored = repository.load(dbPath).getAuctions().get("restored");
         ScheduledExecutorService restoredScheduler = mock(ScheduledExecutorService.class);
         try (AuctionManager restoredManager = new AuctionManager(
-                restoredScheduler, Clock.fixed(endsAt.minusSeconds(30), ZoneOffset.UTC))) {
+                restoredScheduler, Clock.fixed(endsAt.minusSeconds(31), ZoneOffset.UTC))) {
             restoredManager.createAuction(restored);
-            verify(restoredScheduler).schedule(any(Runnable.class), eq(TimeUnit.SECONDS.toNanos(30)),
+            verify(restoredScheduler).schedule(any(Runnable.class), eq(TimeUnit.SECONDS.toNanos(31)),
                     eq(TimeUnit.NANOSECONDS));
+            assertEquals(endsAt, restored.getEndsAt());
+            assertEquals(List.of("restored"), new AuctionHandler(restoredManager).getFollowedAuctions("U1")
+                    .stream().map(AuctionDTO::auctionId).toList());
             assertEquals(AuctionStatus.RUNNING, restored.getStatus());
             assertEquals(150, restored.getCurrentPrice());
             assertEquals("U1", restored.getWinningBid().orElseThrow().getBidderId());
@@ -417,26 +528,26 @@ class AuctionManagerTest {
         when(auction.getStatus()).thenAnswer(call -> state.get());
         doAnswer(call -> {
             state.set(AuctionStatus.FINISHED);
-            return null;
-        }).when(auction).finish();
+            return true;
+        }).when(auction).finishIfDue(NOW);
         manager.createAuction(auction);
 
         // Đến hạn nhưng chưa start: không ép chuyển trạng thái, vẫn giữ một lịch kiểm tra tiếp.
         deadlineTask().run();
-        verify(auction, never()).finish();
+        verify(auction, never()).finishIfDue(any());
         List<Runnable> tasks = deadlineTasks(2);
         verify(scheduler).schedule(any(Runnable.class), eq(TimeUnit.MILLISECONDS.toNanos(100)),
                 eq(TimeUnit.NANOSECONDS));
 
         tasks.get(1).run();
-        verify(auction, never()).finish();
+        verify(auction, never()).finishIfDue(any());
         tasks = deadlineTasks(3);
 
         // Mô phỏng model được start trễ; lần kiểm tra tiếp phải đóng phiên và dừng retry.
         state.set(AuctionStatus.RUNNING);
         tasks.get(2).run();
-        verify(auction).finish();
-        deadlineTasks(3);
+        verify(auction).finishIfDue(NOW);
+        deadlineTasks(4);
         assertFalse(manager.getActiveAuctions().containsKey("A1"));
     }
 
@@ -450,7 +561,7 @@ class AuctionManagerTest {
 
         pendingCheck.run();
 
-        verify(auction, never()).finish();
+        verify(auction, never()).finishIfDue(any());
         deadlineTasks(2);
     }
 
@@ -459,9 +570,12 @@ class AuctionManagerTest {
         Auction auction = auction("A1", AuctionStatus.OPEN);
         CountDownLatch stateReadStarted = new CountDownLatch(1);
         CountDownLatch releaseStateRead = new CountDownLatch(1);
+        AtomicInteger statusCalls = new AtomicInteger();
         when(auction.getStatus()).thenAnswer(call -> {
-            stateReadStarted.countDown();
-            assertTrue(releaseStateRead.await(5, TimeUnit.SECONDS));
+            if (statusCalls.incrementAndGet() >= 2) {
+                stateReadStarted.countDown();
+                assertTrue(releaseStateRead.await(5, TimeUnit.SECONDS));
+            }
             return AuctionStatus.OPEN;
         });
         manager.createAuction(auction);
@@ -475,7 +589,7 @@ class AuctionManagerTest {
             runningTask.get(5, TimeUnit.SECONDS);
 
             deadlineTasks(1);
-            verify(auction, never()).finish();
+            verify(auction, never()).finishIfDue(any());
         } finally {
             releaseStateRead.countDown();
             worker.shutdownNow();
@@ -533,24 +647,27 @@ class AuctionManagerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = AuctionStatus.class, names = {"FINISHED", "PAID", "CANCELED"})
-    void deadlineDoesNotForceInvalidStateTransition(AuctionStatus status) {
+    @EnumSource(value = AuctionStatus.class, names = {"PAID", "CANCELED"})
+    void terminalAuctionsDoNotScheduleDeadlineCheck(AuctionStatus status) {
         Auction auction = auction("A1", status);
+        manager.createAuction(auction);
+
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    void concurrentFinishDoesNotCreateAnotherTimerOrPublishTwice() {
+        Auction auction = auction("A1", AuctionStatus.RUNNING);
+        when(auction.getStatus()).thenReturn(AuctionStatus.RUNNING, AuctionStatus.FINISHED);
+        when(auction.finishIfDue(NOW)).thenReturn(false);
+        Observer observer = mock(Observer.class);
+        manager.registerObserver(observer);
         manager.createAuction(auction);
 
         deadlineTask().run();
 
-        verify(auction, never()).finish();
         deadlineTasks(1);
-    }
-
-    @Test
-    void concurrentFinishDoesNotMakeTimerFail() {
-        Auction auction = auction("A1", AuctionStatus.RUNNING);
-        doThrow(new IllegalStateException("Luồng khác đã đóng phiên.")).when(auction).finish();
-        manager.createAuction(auction);
-
-        assertDoesNotThrow(() -> deadlineTask().run());
+        verifyNoInteractions(observer);
     }
 
     @Test
@@ -575,12 +692,12 @@ class AuctionManagerTest {
         task.run();
 
         verify(scheduler).shutdownNow();
-        verify(auction, never()).finish();
+        verify(auction, never()).finishIfDue(any());
         assertThrows(IllegalStateException.class,
                 () -> manager.createAuction(auction("A2", AuctionStatus.OPEN)));
         assertThrows(IllegalStateException.class,
                 () -> manager.processBid("A1", new BidRequestDTO("A1", "U1", 150)));
-        verify(auction, never()).placeBid(anyDouble(), anyString());
+        verify(auction, never()).placeBid(anyDouble(), anyString(), eq(CLOCK));
     }
 
     @Test
@@ -590,7 +707,7 @@ class AuctionManagerTest {
         for (int index = 0; index < requestCount; index++) {
             String bidderId = "U" + index;
             Bid acceptedBid = bid("B" + index, bidderId, 200 + index, NOW);
-            when(auction.placeBid(200 + index, bidderId)).thenReturn(acceptedBid);
+            when(auction.placeBid(200 + index, bidderId, CLOCK)).thenReturn(acceptedBid);
         }
         manager.createAuction(auction);
         ConcurrentLinkedQueue<NetworkMessage> messages = new ConcurrentLinkedQueue<>();
@@ -627,7 +744,7 @@ class AuctionManagerTest {
         }
         assertEquals(requestCount, messages.size());
         assertTrue(messages.stream().allMatch(message -> NetworkMessage.NEW_BID.equals(message.getType())));
-        verify(auction, times(requestCount)).placeBid(anyDouble(), anyString());
+        verify(auction, times(requestCount)).placeBid(anyDouble(), anyString(), eq(CLOCK));
     }
 
     @Test
@@ -638,13 +755,13 @@ class AuctionManagerTest {
         when(auction.getEndsAt()).thenReturn(NOW.minusSeconds(1));
         doAnswer(invocation -> {
             finished.countDown();
-            return null;
-        }).when(auction).finish();
+            return true;
+        }).when(auction).finishIfDue(NOW);
 
         try (AuctionManager localManager = new AuctionManager(realScheduler, CLOCK)) {
             localManager.createAuction(auction);
-            assertTrue(finished.await(5, TimeUnit.SECONDS), "Scheduler phải thực sự gọi finish().");
-            verify(auction).finish();
+            assertTrue(finished.await(5, TimeUnit.SECONDS), "Scheduler phải kiểm tra hạn đóng phiên.");
+            verify(auction).finishIfDue(NOW);
         }
         assertTrue(realScheduler.isShutdown());
     }
@@ -678,7 +795,7 @@ class AuctionManagerTest {
             auction.start();
 
             assertTrue(finished.await(5, TimeUnit.SECONDS), "Phiên start trễ vẫn phải được tự đóng.");
-            assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+            assertEquals(AuctionStatus.CANCELED, auction.getStatus());
             verify(auction).finish();
             assertThrows(AuctionClosedException.class,
                     () -> localManager.processBid("late-start", new BidRequestDTO("late-start", "U1", 150)));
@@ -686,11 +803,151 @@ class AuctionManagerTest {
         assertTrue(realScheduler.isShutdown());
     }
 
+    // Kiểm tra quá hạn thanh toán 1 phút: tự động hủy phiên FINISHED sang CANCELED và mở khóa sản phẩm.
+    @Test
+    void cancelsFinishedAuctionIfUnpaidAfterOneMinute() throws Exception {
+        Instant originalDeadline = Instant.now().plusSeconds(60);
+        AtomicReference<Instant> currentTime = new AtomicReference<>(originalDeadline.minusSeconds(40));
+        Clock movingClock = mock(Clock.class);
+        when(movingClock.instant()).thenAnswer(call -> currentTime.get());
+
+        Art product = new Art("P-PAY-1", "S1", "Bình gốm", 100, "Nghệ nhân");
+        Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
+        Auction auction = new Auction("A-PAY-1", product, seller, originalDeadline);
+        auction.start();
+
+        try (AuctionManager localManager = new AuctionManager(scheduler, movingClock)) {
+            localManager.createAuction(auction);
+            localManager.processBid("A-PAY-1", new BidRequestDTO("A-PAY-1", "U1", 150));
+
+            // Đóng phiên khi hết hạn -> chuyển sang FINISHED và lên lịch 60 giây chờ thanh toán.
+            currentTime.set(originalDeadline);
+            deadlineTask().run();
+            assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+            assertTrue(localManager.isProductUnavailableForAuction("P-PAY-1"));
+            assertEquals("Đã bán", localManager.getProductListingStatus("P-PAY-1"));
+
+            // Xác nhận tác vụ hẹn giờ 60 giây đã được đặt lịch và kích hoạt khi quá hạn.
+            verify(scheduler).schedule(any(Runnable.class), eq(TimeUnit.MINUTES.toNanos(1)), eq(TimeUnit.NANOSECONDS));
+            Runnable paymentTimeoutTask = deadlineTasks(2).get(1);
+            paymentTimeoutTask.run();
+
+            assertEquals(AuctionStatus.CANCELED, auction.getStatus());
+            assertFalse(localManager.isProductUnavailableForAuction("P-PAY-1"));
+            assertEquals("Chưa lên sàn", localManager.getProductListingStatus("P-PAY-1"));
+        }
+    }
+
+    // Kiểm tra thanh toán thành công trong hạn 1 phút: chuyển sang PAID và không bị hủy khi timer chạy.
+    @Test
+    void keepsPaidAuctionWhenPaidWithinOneMinute() throws Exception {
+        Instant originalDeadline = Instant.now().plusSeconds(60);
+        AtomicReference<Instant> currentTime = new AtomicReference<>(originalDeadline.minusSeconds(40));
+        Clock movingClock = mock(Clock.class);
+        when(movingClock.instant()).thenAnswer(call -> currentTime.get());
+
+        Art product = new Art("P-PAY-2", "S1", "Tranh sơn mài", 200, "Họa sĩ");
+        Seller seller = new Seller("S1", "seller", "demo", "seller@example.com");
+        Auction auction = new Auction("A-PAY-2", product, seller, originalDeadline);
+        auction.start();
+
+        try (AuctionManager localManager = new AuctionManager(scheduler, movingClock)) {
+            localManager.createAuction(auction);
+            localManager.processBid("A-PAY-2", new BidRequestDTO("A-PAY-2", "U1", 250));
+
+            currentTime.set(originalDeadline);
+            deadlineTask().run();
+            assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+
+            // Người thắng thanh toán kịp thời hạn.
+            assertTrue(localManager.processPayment("A-PAY-2", "U1").success());
+            assertEquals(AuctionStatus.PAID, auction.getStatus());
+
+            // Dù tác vụ timeout 1 phút chạy sau đó, phiên đã PAID vẫn không bị hủy.
+            deadlineTasks(2).get(1).run();
+            assertEquals(AuctionStatus.PAID, auction.getStatus());
+            assertTrue(localManager.isProductUnavailableForAuction("P-PAY-2"));
+            assertEquals("Đã bán", localManager.getProductListingStatus("P-PAY-2"));
+        }
+    }
+
+    // Kiểm tra điều kiện sản phẩm được phép mang lên sàn: chỉ mở khóa khi chưa có phiên nào hoặc tất cả đều CANCELED.
+    @Test
+    void productAvailabilityDependsOnAuctionStatuses() {
+        assertFalse(manager.isProductUnavailableForAuction("P-AVAIL"));
+        assertEquals("Chưa lên sàn", manager.getProductListingStatus("P-AVAIL"));
+
+        Auction canceledAuction = auction("A-CANCEL", AuctionStatus.CANCELED);
+        when(canceledAuction.getProduct()).thenReturn(new Art("P-AVAIL", "S1", "Demo", 100, "Artist"));
+        manager.createAuction(canceledAuction);
+
+        assertFalse(manager.isProductUnavailableForAuction("P-AVAIL"));
+        assertEquals("Chưa lên sàn", manager.getProductListingStatus("P-AVAIL"));
+
+        Auction runningAuction = auction("A-RUN", AuctionStatus.RUNNING);
+        when(runningAuction.getProduct()).thenReturn(new Art("P-AVAIL", "S1", "Demo", 100, "Artist"));
+        manager.createAuction(runningAuction);
+
+        assertTrue(manager.isProductUnavailableForAuction("P-AVAIL"));
+        assertEquals("Đã lên sàn", manager.getProductListingStatus("P-AVAIL"));
+    }
+
+    @Test
+    void registeredBidderUsernamePopulatesBidDetailAndEndDtos() throws Exception {
+        assertNull(manager.resolveUsername(null));
+        assertNull(manager.resolveUsername(" "));
+        assertNull(manager.resolveUsername("UNKNOWN"));
+
+        Instant deadline = Instant.now().plusSeconds(120);
+        Seller seller = new Seller("S-NAME", "seller_name", "pass", "s@test.com");
+        Bidder bidder = new Bidder("BID-9001", "cr7_bidder", "pass", "b@test.com");
+
+        Auction auction = new Auction(
+                "A-NAME", new Art("P-NAME", "S-NAME", "Tranh", 100, "Artist"), seller, deadline);
+        auction.start();
+
+        try (AuctionManager liveManager = new AuctionManager(
+                mock(ScheduledExecutorService.class), Clock.fixed(deadline.minusSeconds(60), ZoneOffset.UTC))) {
+            liveManager.registerUser(seller);
+            liveManager.registerUser(bidder);
+            liveManager.createAuction(auction);
+
+            BidDTO bidDto = liveManager.processBid("A-NAME", new BidRequestDTO("A-NAME", "BID-9001", 150));
+            assertEquals("cr7_bidder", bidDto.bidderUsername());
+            assertEquals("cr7_bidder", bidDto.displayBidder());
+
+            AuctionDetailDTO detail = new AuctionHandler(liveManager).getAuctionDetail("A-NAME");
+            assertEquals("cr7_bidder", detail.auction().winnerUsername());
+            assertEquals("cr7_bidder", detail.auction().displayWinner());
+            assertEquals("cr7_bidder", detail.bids().get(0).bidderUsername());
+        }
+
+        ScheduledExecutorService endScheduler = mock(ScheduledExecutorService.class);
+        try (AuctionManager endManager = new AuctionManager(
+                endScheduler, Clock.fixed(deadline.plusSeconds(10), ZoneOffset.UTC))) {
+            endManager.registerUser(bidder);
+            Observer observer = mock(Observer.class);
+            endManager.registerObserver(observer);
+            endManager.createAuction(auction);
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            verify(endScheduler).schedule(task.capture(), eq(0L), eq(TimeUnit.NANOSECONDS));
+            task.getValue().run();
+
+            ArgumentCaptor<NetworkMessage> msg = ArgumentCaptor.forClass(NetworkMessage.class);
+            verify(observer).update(msg.capture());
+            AuctionEndDTO endDto = (AuctionEndDTO) msg.getValue().getPayload();
+            assertEquals("BID-9001", endDto.winnerBidderId());
+            assertEquals("cr7_bidder", endDto.winnerUsername());
+            assertEquals("cr7_bidder", endDto.displayWinner());
+        }
+    }
+
     private Auction auction(String auctionId, AuctionStatus status) {
         Auction auction = mock(Auction.class);
         when(auction.getAuctionId()).thenReturn(auctionId);
         when(auction.getStatus()).thenReturn(status);
         when(auction.getEndsAt()).thenReturn(NOW.plusSeconds(60));
+        when(auction.finishIfDue(NOW)).thenReturn(true);
         return auction;
     }
 

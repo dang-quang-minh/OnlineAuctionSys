@@ -3,6 +3,7 @@ package com.auction.app.server.service;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.exception.AuctionClosedException;
 import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.Auction;
@@ -11,10 +12,6 @@ import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -173,6 +170,52 @@ class AuctionManagerIntegrationTest {
         }
     }
 
+    @Test
+    void twoConcurrentBiddersAtTheSamePriceProduceOneAcceptedBid() throws Exception {
+        try (AuctionManager manager = newManager();
+             ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Auction auction = auction("A1");
+            auction.start();
+            manager.createAuction(auction);
+            ConcurrentLinkedQueue<NetworkMessage> events = new ConcurrentLinkedQueue<>();
+            manager.registerObserver(events::add);
+
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<Optional<BidDTO>>> results = new ArrayList<>();
+            for (String bidderId : List.of("U1", "U2")) {
+                results.add(workers.submit(() -> {
+                    ready.countDown();
+                    assertTrue(start.await(5, TimeUnit.SECONDS));
+                    try {
+                        return Optional.of(manager.processBid("A1", new BidRequestDTO("A1", bidderId, 150)));
+                    } catch (InvalidBidException exception) {
+                        return Optional.empty();
+                    }
+                }));
+            }
+
+            try {
+                assertTrue(ready.await(5, TimeUnit.SECONDS));
+            } finally {
+                start.countDown();
+            }
+            List<BidDTO> accepted = new ArrayList<>();
+            for (Future<Optional<BidDTO>> result : results) {
+                result.get(5, TimeUnit.SECONDS).ifPresent(accepted::add);
+            }
+
+            assertEquals(1, accepted.size());
+            assertEquals(150, auction.getCurrentPrice());
+            assertEquals(1, auction.getBidHistory().size());
+            assertEquals(accepted.getFirst(), toDto("A1", auction.getWinningBid().orElseThrow()));
+            assertEquals(1, events.size());
+            NetworkMessage event = events.element();
+            assertEquals(NetworkMessage.NEW_BID, event.getType());
+            assertEquals(accepted.getFirst(), event.getPayload());
+        }
+    }
+
     private AuctionManager newManager() {
         return new AuctionManager(Executors.newSingleThreadScheduledExecutor(), Clock.systemUTC());
     }
@@ -186,13 +229,8 @@ class AuctionManagerIntegrationTest {
         return new BidDTO(bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
     }
 
-    private NetworkMessage roundTrip(NetworkMessage message) throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
-            output.writeObject(message);
-        }
-        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            return (NetworkMessage) input.readObject();
-        }
+    // Kiểm tra gói tin NEW_BID mã hóa sang JSON và giải mã lại giữ nguyên toàn bộ thông tin BidDTO.
+    private NetworkMessage roundTrip(NetworkMessage message) {
+        return NetworkMessageJsonCodec.decode(NetworkMessageJsonCodec.encode(message));
     }
 }

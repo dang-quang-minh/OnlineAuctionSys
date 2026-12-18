@@ -1,31 +1,27 @@
 package com.auction.app.server.repository;
 
 import java.io.IOException;
-import java.io.Serializable;
 
 /**
- * Giao diện định nghĩa các thao tác lưu trữ và tải dữ liệu bền vững.
+ * Giao diện định nghĩa các thao tác lưu trữ và khôi phục trạng thái hệ thống đấu giá.
  */
 public interface StorageRepository {
 
-  /**
-   * Lưu một đối tượng Serializable xuống đường dẫn file chỉ định.
-   *
-   * @param filePath Đường dẫn tệp lưu trữ
-   * @param data     Đối tượng dữ liệu cần lưu
-   * @param <T>      Kiểu dữ liệu thực thi Serializable
-   * @throws IOException Lỗi trong quá trình ghi luồng I/O
-   */
-  <T extends Serializable> void save(String filePath, T data) throws IOException;
+    /**
+     * Lưu toàn bộ bản chụp trạng thái hệ thống xuống nguồn lưu trữ bền vững.
+     *
+     * @param filePath Đường dẫn tệp cơ sở dữ liệu
+     * @param data     Bản chụp dữ liệu cần lưu
+     * @throws IOException Lỗi trong quá trình ghi dữ liệu
+     */
+    void save(String filePath, AuctionDataSnapshot data) throws IOException;
 
-  /**
-   * Tải dữ liệu đối tượng từ đường dẫn file chỉ định.
-   *
-   * @param filePath Đường dẫn tệp dữ liệu
-   * @param <T>      Kiểu dữ liệu mong muốn trả về
-   * @return Đối tượng đã được đọc từ file, hoặc null nếu file chưa tồn tại
-   * @throws IOException            Lỗi trong quá trình đọc luồng I/O
-   * @throws ClassNotFoundException Không tìm thấy lớp tương ứng khi giải tuần tự hóa
-   */
-  <T extends Serializable> T load(String filePath) throws IOException, ClassNotFoundException;
+    /**
+     * Tải bản chụp trạng thái hệ thống từ đường dẫn cơ sở dữ liệu chỉ định.
+     *
+     * @param filePath Đường dẫn tệp cơ sở dữ liệu
+     * @return Bản chụp đã khôi phục, hoặc null nếu tệp chưa tồn tại
+     * @throws IOException Lỗi trong quá trình đọc dữ liệu
+     */
+    AuctionDataSnapshot load(String filePath) throws IOException;
 }

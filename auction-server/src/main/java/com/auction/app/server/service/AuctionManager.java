@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -40,6 +41,7 @@ public final class AuctionManager implements Subject, AutoCloseable {
 
     private static final System.Logger LOGGER = System.getLogger(AuctionManager.class.getName());
     private static final long OPEN_RECHECK_DELAY_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
+    private static final Duration PAYMENT_TIMEOUT = Duration.ofMinutes(1);
 
     private final ConcurrentMap<String, Auction> auctions = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, User> users = new ConcurrentHashMap<>();
@@ -94,6 +96,15 @@ public final class AuctionManager implements Subject, AutoCloseable {
         return users.get(Objects.requireNonNull(id, "id"));
     }
 
+    /** Tra tên đăng nhập từ mã người dùng đã đăng ký trong manager (trả về null nếu chưa có). */
+    public String resolveUsername(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return null;
+        }
+        User user = users.get(userId);
+        return user != null ? user.getUsername() : null;
+    }
+
     /**
      * Đăng ký phiên và lịch đóng; không ghi đè phiên có cùng ID.
      */
@@ -117,8 +128,18 @@ public final class AuctionManager implements Subject, AutoCloseable {
             if (auctions.containsKey(auctionId)) {
                 throw new IllegalArgumentException("Phiên đấu giá đã tồn tại: " + auctionId);
             }
-            ScheduledFuture<?> deadline = scheduler.schedule(
-                    () -> finishAuction(auction), delayUntil(endsAt), TimeUnit.NANOSECONDS);
+
+            AuctionStatus currentStatus = auction.getStatus();
+            ScheduledFuture<?> deadline = null;
+            if (currentStatus == AuctionStatus.OPEN || currentStatus == AuctionStatus.RUNNING) {
+                deadline = scheduler.schedule(
+                        () -> finishAuction(auction), delayUntil(endsAt), TimeUnit.NANOSECONDS);
+            } else if (currentStatus == AuctionStatus.FINISHED) {
+                Instant paymentDeadline = endsAt.plus(PAYMENT_TIMEOUT);
+                deadline = scheduler.schedule(
+                        () -> cancelUnpaidAuction(auction), delayUntil(paymentDeadline), TimeUnit.NANOSECONDS);
+            }
+
             try {
                 beforePublish.accept(auction);
             } catch (RuntimeException exception) {
@@ -128,6 +149,44 @@ public final class AuctionManager implements Subject, AutoCloseable {
             auctions.put(auctionId, auction);
         }
         return auction;
+    }
+
+    // Sản phẩm chỉ được mang lên sàn nếu chưa từng có trong auctions
+    // hoặc tất cả các phiên từng mở cho sản phẩm đó đều có trạng thái CANCELED.
+    public boolean isProductUnavailableForAuction(String productId) {
+        if (productId == null || productId.isBlank()) {
+            return false;
+        }
+        return auctions.values().stream()
+                .filter(existing -> existing.getProduct() != null
+                        && productId.equals(existing.getProduct().getId()))
+                .anyMatch(existing -> existing.getStatus() != AuctionStatus.CANCELED);
+    }
+    // Trả về nhãn trạng thái hiển thị của sản phẩm trên sàn đấu giá.
+    public String getProductListingStatus(String productId) {
+        if (productId == null || productId.isBlank()) {
+            return "Chưa lên sàn";
+        }
+        boolean isActive = false;
+        boolean isSold = false;
+        for (Auction existing : auctions.values()) {
+            if (existing.getProduct() == null || !productId.equals(existing.getProduct().getId())) {
+                continue;
+            }
+            AuctionStatus status = existing.getStatus();
+            if (status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING) {
+                isActive = true;
+            } else if (status == AuctionStatus.FINISHED || status == AuctionStatus.PAID) {
+                isSold = true;
+            }
+        }
+        if (isActive) {
+            return "Đã lên sàn";
+        }
+        if (isSold) {
+            return "Đã bán";
+        }
+        return "Chưa lên sàn";
     }
 
     public Optional<Auction> getAuction(String auctionId) {
@@ -180,9 +239,9 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     /**
-     * Một lần gọi model, một thông báo NEW_BID khi thành công.
-     * Không đọc bid cuối từ lịch sử vì bid khác có thể được nhận đồng thời.
-     * Lỗi từ model được truyền nguyên vẹn cho bên gọi, không phát event khi bid bị từ chối.
+     * Theo mẫu Observer, {@link AuctionManager} là Subject phát {@code NEW_BID} cho bên đăng ký.
+     * Mỗi sự kiện lấy từ chính bid mà model trả về. Khi hạn chót đổi, gửi tiếp {@code AUCTION_LIST}
+     * với payload {@code REFRESH} để client biết cần tải lại. Các nhánh lỗi dừng trước bước phát sự kiện.
      *
      * @throws InvalidBidException      nếu giá không hợp lệ
      * @throws AuctionClosedException   nếu phiên không nhận bid hoặc đã tới hạn
@@ -206,10 +265,20 @@ public final class AuctionManager implements Subject, AutoCloseable {
         PendingEvent pending;
         boolean drain;
         synchronized (events) {
-            Bid bid = auction.placeBid(request.amount(), request.bidderId());
+            // Cùng khóa theo phiên với timer để xếp thông báo theo thứ tự biến đổi trạng thái.
+            Instant previousDeadline = auction.getEndsAt();
+            Bid bid = auction.placeBid(request.amount(), request.bidderId(), clock);
             result = new BidDTO(
-                    bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
-            pending = new PendingEvent(new NetworkMessage(NetworkMessage.NEW_BID, result));
+                    bid.getBidId(),
+                    auctionId,
+                    bid.getBidderId(),
+                    bid.getAmount(),
+                    bid.getBidTime(),
+                    resolveUsername(bid.getBidderId()));
+            NetworkMessage newBid = new NetworkMessage(NetworkMessage.NEW_BID, result);
+            pending = previousDeadline.equals(auction.getEndsAt())
+                    ? new PendingEvent(newBid)
+                    : new PendingEvent(newBid, new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
             drain = enqueue(events, pending);
         }
         deliver(events, pending, drain);
@@ -217,11 +286,13 @@ public final class AuctionManager implements Subject, AutoCloseable {
     }
 
     private static final class PendingEvent {
-        private final NetworkMessage message;
+        // NEW_BID và REFRESH của cùng một lần gia hạn được gửi liền theo thứ tự này.
+        private final List<NetworkMessage> messages;
+        // Báo cho luồng đang chờ khi cả nhóm thông báo đã đi qua observer.
         private final CountDownLatch delivered = new CountDownLatch(1);
 
-        private PendingEvent(NetworkMessage message) {
-            this.message = message;
+        private PendingEvent(NetworkMessage... messages) {
+            this.messages = List.of(messages);
         }
     }
 
@@ -253,7 +324,8 @@ public final class AuctionManager implements Subject, AutoCloseable {
                         }
                     }
                     try {
-                        notifyObservers(next.message);
+                        // Gọi observer ngoài khóa hàng đợi vì callback có thể ghi dữ liệu hoặc gửi qua Socket.
+                        next.messages.forEach(this::notifyObservers);
                     } finally {
                         next.delivered.countDown();
                     }
@@ -332,36 +404,104 @@ public final class AuctionManager implements Subject, AutoCloseable {
                 return;
             }
         }
-        AuctionStatus status = auction.getStatus();
-        if (status == AuctionStatus.OPEN) {
-            synchronized (lifecycleLock) {
-                // Phiên có thể được start trễ. Không bỏ mất lịch, không tự ép OPEN -> FINISHED.
-                if (!closed) {
-                    scheduler.schedule(() -> finishAuction(auction), OPEN_RECHECK_DELAY_NANOS, TimeUnit.NANOSECONDS);
+        AuctionEvents events = auctionEvents.computeIfAbsent(
+                auction.getAuctionId(), ignored -> new AuctionEvents());
+        PendingEvent pending;
+        boolean drain;
+        synchronized (events) {
+            if (closed) {
+                return;
+            }
+            AuctionStatus status = auction.getStatus();
+            if (status == AuctionStatus.OPEN) {
+                // Một phiên OPEN có thể được start trễ.
+                scheduleDeadlineCheck(auction, true);
+                return;
+            }
+            if (status != AuctionStatus.RUNNING) {
+                return;
+            }
+
+            Instant now = clock.instant();
+            if (!auction.finishIfDue(now)) {
+                if (auction.getStatus() == AuctionStatus.RUNNING) {
+                    // Timer cũ là mốc kiểm tra. Phiên vẫn chạy thì lập lịch theo hạn mới từ model.
+                    scheduleDeadlineCheck(auction, false);
                 }
+                return;
             }
-            return;
-        }
-        if (status != AuctionStatus.RUNNING) {
-            return;
-        }
-        try {
-            AuctionEvents events = auctionEvents.computeIfAbsent(
-                    auction.getAuctionId(), ignored -> new AuctionEvents());
-            PendingEvent pending;
-            boolean drain;
-            synchronized (events) {
-                auction.finish();
-                Optional<Bid> winner = auction.getWinningBid();
-                AuctionEndDTO result = new AuctionEndDTO(auction.getAuctionId(),
-                        winner.map(Bid::getBidderId).orElse(null), auction.getCurrentPrice(), clock.instant());
-                pending = new PendingEvent(new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
-                drain = enqueue(events, pending);
+            AuctionStatus newStatus = auction.getStatus();
+            if (newStatus == AuctionStatus.FINISHED) {
+                // Có người thắng -> lập lịch tự động hủy sau 1 phút nếu người dùng không bấm Thanh toán.
+                schedulePaymentTimeout(auction);
+                String winnerBidderId = auction.getWinnerBidderId();
+                AuctionEndDTO result = new AuctionEndDTO(
+                        auction.getAuctionId(),
+                        winnerBidderId,
+                        auction.getCurrentPrice(),
+                        now,
+                        resolveUsername(winnerBidderId));
+                pending = new PendingEvent(
+                        new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
+            } else {
+                // Không có ai đặt giá -> đã chuyển thành CANCELED, gửi REFRESH để cập nhật bảng & mở khóa sản phẩm.
+                pending = new PendingEvent(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
             }
-            deliver(events, pending, drain);
-        } catch (IllegalStateException exception) {
-            // Một luồng khác có thể đã finish giữa getStatus() và finish().
-            LOGGER.log(System.Logger.Level.DEBUG, "Phiên đã đổi trạng thái trước lịch đóng.", exception);
+            drain = enqueue(events, pending);
+        }
+        deliver(events, pending, drain);
+    }
+
+    //Đặt đồng hồ đếm ngược 1 phút.
+    private void schedulePaymentTimeout(Auction auction) {
+        synchronized (lifecycleLock) {
+            if (!closed) {
+                // Đổi thời hạn chờ thanh toán (1 phút) sang nano giây và hẹn giờ gọi cancelUnpaidAuction.
+                long delayNanos = PAYMENT_TIMEOUT.toNanos();
+                scheduler.schedule(() -> cancelUnpaidAuction(auction), delayNanos, TimeUnit.NANOSECONDS);
+            }
+        }
+    }
+
+    //Xử lý hủy phiên khi hết hạn 1 phút.
+    private void cancelUnpaidAuction(Auction auction) {
+        synchronized (lifecycleLock) {
+            // Bỏ qua nếu server đã dừng hoặc phiên này không còn nằm trong danh sách quản lý.
+            if (closed || auctions.get(auction.getAuctionId()) != auction) {
+                return;
+            }
+        }
+        // Lấy hàng đợi sự kiện riêng của phiên để đồng bộ thứ tự thay đổi trạng thái và gửi thông báo.
+        AuctionEvents events = auctionEvents.computeIfAbsent(
+                auction.getAuctionId(), ignored -> new AuctionEvents());
+        PendingEvent pending;
+        boolean drain;
+        synchronized (events) {
+            // Chỉ hủy khi phiên vẫn đang ở trạng thái FINISHED (nếu đã PAID hoặc CANCELED trước đó thì dừng).
+            if (closed || auction.getStatus() != AuctionStatus.FINISHED) {
+                return;
+            }
+            try {
+                // Chuyển trạng thái phiên sang CANCELED để giải phóng sản phẩm về "Chưa lên sàn".
+                auction.cancel();
+            } catch (IllegalStateException exception) {
+                return;
+            }
+            // Tạo sự kiện REFRESH và đưa vào hàng đợi để thông báo cho observer lưu snapshot & cập nhật Client.
+            pending = new PendingEvent(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
+            drain = enqueue(events, pending);
+        }
+        // Thực thi gửi thông báo ra ngoài vùng khóa sự kiện.
+        deliver(events, pending, drain);
+    }
+
+    private void scheduleDeadlineCheck(Auction auction, boolean recheckOpenAuction) {
+        synchronized (lifecycleLock) {
+            if (!closed) {
+                // Đọc hạn và tính thời gian chờ sau khi lấy khóa vòng đời của bộ lịch.
+                long delay = recheckOpenAuction ? OPEN_RECHECK_DELAY_NANOS : delayUntil(auction.getEndsAt());
+                scheduler.schedule(() -> finishAuction(auction), delay, TimeUnit.NANOSECONDS);
+            }
         }
     }
 

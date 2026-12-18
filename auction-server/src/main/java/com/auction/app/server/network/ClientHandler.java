@@ -1,28 +1,32 @@
 package com.auction.app.server.network;
 
+import com.auction.app.common.dto.AuctionDTO;
+import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.CreateAuctionRequestDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
+import com.auction.app.common.dto.PaymentRequestDTO;
+import com.auction.app.common.dto.PaymentResultDTO;
 import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.product.Product;
+import com.auction.app.common.model.user.Admin;
+import com.auction.app.common.model.user.Bidder;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.model.user.User;
 import com.auction.app.server.service.AccountService;
+import com.auction.app.server.service.AuctionHandler;
 import com.auction.app.server.service.AuctionManager;
-import com.auction.app.common.dto.PaymentRequestDTO;
-import com.auction.app.common.dto.PaymentResultDTO;
-import java.io.EOFException;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.net.Socket;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -36,22 +40,24 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private final Socket socket;
     private final MessageDispatcher dispatcher;
     private final AuctionManager auctionManager;
+    private final AuctionHandler auctionHandler;
+    private final AccountHandler accountHandler;
     private final ProductCatalogHandler productCatalogHandler;
     private final Consumer<Auction> auctionCreator;
     private final Consumer<ClientHandler> onClose;
     private final Consumer<ClientHandler> onReady;
     private final Object writeLock = new Object();
 
-    private ObjectOutputStream output;
-    private ObjectInputStream input;
+    private BufferedWriter output;
+    private BufferedReader input;
     private volatile boolean open = true;
     private volatile User currentUser;
-    private AccountService accountService;
+    private final AccountService accountService;
 
     ClientHandler(
             Socket socket,
             MessageDispatcher dispatcher,
-            AuctionManager auctionManager,
+            AuctionManager auctionManager, AccountHandler accountHandler,
             ProductCatalogHandler productCatalogHandler,
             Consumer<ClientHandler> onClose,
             Consumer<ClientHandler> onReady,
@@ -60,6 +66,8 @@ final class ClientHandler implements Runnable, AutoCloseable {
         this.socket = Objects.requireNonNull(socket, "socket");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.auctionManager = Objects.requireNonNull(auctionManager, "auctionManager");
+        this.auctionHandler = new AuctionHandler(auctionManager);
+        this.accountHandler = accountHandler;
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
@@ -68,25 +76,38 @@ final class ClientHandler implements Runnable, AutoCloseable {
         this.accountService = Objects.requireNonNull(accountService, "accountService");
     }
 
+    // Vòng lặp chính của worker: mở luồng UTF-8, đọc từng dòng JSON, giải mã và chuyển tới bộ xử lý.
     @Override
     public void run() {
         try (Socket managedSocket = socket) {
-            output = new ObjectOutputStream(managedSocket.getOutputStream());
-            output.flush();
-            input = new ObjectInputStream(managedSocket.getInputStream());
+            // Dùng luồng văn bản UTF-8 thay cho ObjectInputStream/ObjectOutputStream (Week 15).
+            output = new BufferedWriter(
+                    new OutputStreamWriter(managedSocket.getOutputStream(), StandardCharsets.UTF_8));
+            input = new BufferedReader(
+                    new InputStreamReader(managedSocket.getInputStream(), StandardCharsets.UTF_8));
             onReady.accept(this);
 
             while (open) {
-                Object value = input.readObject();
-                if (!(value instanceof NetworkMessage message)) {
+                String line = input.readLine();
+                if (line == null) {
+                    LOGGER.log(System.Logger.Level.DEBUG, "Client đã đóng kết nối.");
+                    break;
+                }
+                if (line.isBlank()) {
                     sendError("Message không hợp lệ.");
+                    continue;
+                }
+                // Giải mã dòng JSON thành NetworkMessage; nếu sai cú pháp chỉ trả ERROR, không làm sập kết nối.
+                NetworkMessage message;
+                try {
+                    message = NetworkMessageJsonCodec.decode(line);
+                } catch (IllegalArgumentException exception) {
+                    sendError(exception.getMessage());
                     continue;
                 }
                 handle(message);
             }
-        } catch (EOFException exception) {
-            LOGGER.log(System.Logger.Level.DEBUG, "Client đã đóng kết nối.", exception);
-        } catch (IOException | ClassNotFoundException exception) {
+        } catch (IOException exception) {
             if (open) {
                 LOGGER.log(System.Logger.Level.INFO, "Lỗi kết nối client.", exception);
             }
@@ -109,8 +130,15 @@ final class ClientHandler implements Runnable, AutoCloseable {
             case NetworkMessage.PRODUCT_LIST,
                  NetworkMessage.PRODUCT_CREATE,
                  NetworkMessage.PRODUCT_UPDATE,
-                 NetworkMessage.PRODUCT_DELETE ->
-                    send(productCatalogHandler.handle(message, currentUser));
+                 NetworkMessage.PRODUCT_DELETE -> {
+                // Kiểm tra lại trạng thái active trực tiếp để chặn ngay nếu Admin vừa khóa tài khoản.
+                User user = refreshCurrentUser();
+                if (user != null && !user.isActive()) {
+                    sendError("Tài khoản của bạn đã bị khóa bởi quản trị viên.");
+                } else {
+                    send(productCatalogHandler.handle(message, user));
+                }
+            }
 
             case NetworkMessage.CREATE_AUCTION ->
                     handleCreateAuction(message);
@@ -118,7 +146,8 @@ final class ClientHandler implements Runnable, AutoCloseable {
             case NetworkMessage.PLACE_BID ->
                     handlePlaceBid(message);
 
-            case NetworkMessage.USER_LOCK,
+            case NetworkMessage.USER_LIST,
+                 NetworkMessage.USER_LOCK,
                  NetworkMessage.USER_UNLOCK,
                  NetworkMessage.AUCTION_CANCEL ->
                     handleAdminAction(message);
@@ -155,21 +184,23 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
+    // Mã hóa NetworkMessage thành 1 dòng JSON kết thúc bằng '\n' và đồng bộ ghi bằng writeLock.
     boolean send(NetworkMessage message) {
         if (!open || message == null) {
             return false;
         }
         try {
+            String json = NetworkMessageJsonCodec.encode(message);
             synchronized (writeLock) {
                 if (output == null) {
                     return false;
                 }
-                output.writeObject(message);
+                output.write(json);
+                output.write('\n');
                 output.flush();
-                output.reset();
             }
             return true;
-        } catch (IOException exception) {
+        } catch (IOException | IllegalArgumentException exception) {
             close();
             return false;
         }
@@ -192,9 +223,19 @@ final class ClientHandler implements Runnable, AutoCloseable {
     private void handleCreateAuction(NetworkMessage message) {
         String responseType = NetworkMessage.CREATE_AUCTION_RESULT;
 
-        if (currentUser == null
-                || !currentUser.canSell()
-                || !(currentUser instanceof Seller seller)) {
+        User user = refreshCurrentUser();
+        if (user != null && !user.isActive()) {
+            sendCreateAuctionResult(
+                    responseType,
+                    new ProductResultDTO(
+                            null,
+                            false,
+                            "Tài khoản của bạn đã bị khóa bởi quản trị viên."));
+            return;
+        }
+        if (user == null
+                || !user.canSell()
+                || !(user instanceof Seller seller)) {
             sendCreateAuctionResult(
                     responseType,
                     new ProductResultDTO(
@@ -239,16 +280,10 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
 
         try {
-            String auctionId = "AUC-" + UUID.randomUUID()
-                    .toString()
-                    .substring(0, 8)
-                    .toUpperCase(Locale.ROOT);
-            Instant endsAt = Instant.now()
-                    .plus(Duration.ofMinutes(durationMinutes));
-
-            Auction auction = new Auction(auctionId, product, seller, endsAt);
-            auction.start();
-            auctionCreator.accept(auction);
+            // Handler mạng đã xác thực seller và tra sản phẩm. Service thực thi việc tạo phiên.
+            AuctionDTO auction = auctionHandler.createAuction(
+                    new CreateAuctionRequestDTO(productId, durationMinutes), seller, product, auctionCreator);
+            String auctionId = auction.auctionId();
 
             sendCreateAuctionResult(
                     responseType,
@@ -270,20 +305,26 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
+    // Kiểm tra đăng nhập, trạng thái active mới nhất, quyền BIDDER và chống giả mạo bidderId trước khi đặt giá.
     private void handlePlaceBid(NetworkMessage message) {
-        if (currentUser == null) {
+        User user = refreshCurrentUser();
+        if (user == null) {
             sendError("Bạn cần đăng nhập để đặt giá.");
             return;
         }
-        if (!(currentUser instanceof com.auction.app.common.model.user.Bidder)) {
+        if (!user.isActive()) {
+            sendError("Tài khoản của bạn đã bị khóa bởi quản trị viên.");
+            return;
+        }
+        if (!(user instanceof Bidder)) {
             sendError("Chỉ tài khoản người mua (BIDDER) mới có quyền đặt giá.");
             return;
         }
-        if (!(message.getPayload() instanceof com.auction.app.common.dto.BidRequestDTO request)) {
+        if (!(message.getPayload() instanceof BidRequestDTO request)) {
             sendError("Payload PLACE_BID không hợp lệ.");
             return;
         }
-        if (!currentUser.getId().equals(request.bidderId())) {
+        if (!user.getId().equals(request.bidderId())) {
             sendError("Không thể đặt giá thay cho người dùng khác.");
             return;
         }
@@ -294,15 +335,34 @@ final class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
+    // Xác thực quyền quản trị (ADMIN đang hoạt động) trước khi cho phép xem/khóa user hoặc hủy phiên.
     private void handleAdminAction(NetworkMessage message) {
-        if (currentUser == null || !(currentUser instanceof com.auction.app.common.model.user.Admin)) {
+        User user = refreshCurrentUser();
+        if (user == null || !user.isActive() || !(user instanceof Admin)) {
             sendError("Chỉ quản trị viên (ADMIN) mới có quyền thực hiện thao tác này.");
             return;
         }
-        NetworkMessage response = dispatcher.dispatch(message);
+        NetworkMessage response = switch (message.getType()) {
+            case NetworkMessage.USER_LIST,
+                 NetworkMessage.USER_LOCK,
+                 NetworkMessage.USER_UNLOCK ->
+                    accountHandler.handleAdminRequest(message, user.getId());
+            default -> dispatcher.dispatch(message);
+        };
         if (response != null) {
             send(response);
         }
+    }
+
+    // Đồng bộ lại đối tượng User mới nhất từ AccountService để lệnh khóa/mở khóa có hiệu lực tức thì.
+    private User refreshCurrentUser() {
+        User cached = currentUser;
+        if (cached == null) {
+            return null;
+        }
+        User latest = accountService.findById(cached.getId()).orElse(null);
+        this.currentUser = latest;
+        return latest;
     }
 
     /**
@@ -312,15 +372,22 @@ final class ClientHandler implements Runnable, AutoCloseable {
      * @param message thông điệp mạng chứa {@link PaymentRequestDTO}
      */
     private void handlePayment(NetworkMessage message) {
-        //Xác thực phiên đăng nhập.
-        if (currentUser == null) {
+        // Xác thực phiên đăng nhập và trạng thái tài khoản mới nhất.
+        User user = refreshCurrentUser();
+        if (user == null) {
             send(new NetworkMessage(
                     NetworkMessage.PAYMENT_RESULT,
                     new PaymentResultDTO(null, false, "Vui lòng đăng nhập trước khi thanh toán.")));
             return;
         }
+        if (!user.isActive()) {
+            send(new NetworkMessage(
+                    NetworkMessage.PAYMENT_RESULT,
+                    new PaymentResultDTO(null, false, "Tài khoản của bạn đã bị khóa bởi quản trị viên.")));
+            return;
+        }
 
-        //Kiểm tra dữ liệu đầu vào.
+        // Kiểm tra dữ liệu đầu vào.
         if (!(message.getPayload() instanceof PaymentRequestDTO request)
                 || request.auctionId() == null
                 || request.auctionId().isBlank()) {
@@ -330,9 +397,9 @@ final class ClientHandler implements Runnable, AutoCloseable {
             return;
         }
 
-        //Ủy quyền xử lý và phản hồi kết quả.
+        // Ủy quyền xử lý và phản hồi kết quả.
         PaymentResultDTO result =
-                auctionManager.processPayment(request.auctionId(), currentUser.getId());
+                auctionManager.processPayment(request.auctionId(), user.getId());
         send(new NetworkMessage(NetworkMessage.PAYMENT_RESULT, result));
     }
 
@@ -357,8 +424,8 @@ final class ClientHandler implements Runnable, AutoCloseable {
     }
 
     private void closeStreams() {
-        ObjectInputStream currentInput;
-        ObjectOutputStream currentOutput;
+        BufferedReader currentInput;
+        BufferedWriter currentOutput;
         synchronized (writeLock) {
             currentInput = input;
             currentOutput = output;

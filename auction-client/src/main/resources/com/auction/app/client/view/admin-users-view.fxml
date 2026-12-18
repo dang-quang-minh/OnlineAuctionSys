@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane stylesheets="@styles.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.auction.app.client.controller.AdminUserController"
+            prefWidth="980" prefHeight="620" styleClass="admin-users-view">
+
+    <top>
+        <HBox spacing="24" alignment="CENTER_LEFT" styleClass="top-bar admin-users-header">
+            <padding><Insets top="18" right="32" bottom="18" left="32"/></padding>
+            <Button text="← Quay lại sàn đấu giá" onAction="#handleBack"
+                    minHeight="42" styleClass="btn-secondary"/>
+            <Label text="Quản lý tài khoản hệ thống" styleClass="admin-users-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Tải lại danh sách" onAction="#handleRefresh"
+                    minHeight="42" styleClass="btn-refresh"/>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="14" styleClass="admin-users-content">
+            <padding><Insets top="22" right="30" bottom="24" left="30"/></padding>
+
+            <!-- Thanh tìm kiếm, lọc trạng thái và thống kê nhanh -->
+            <HBox spacing="16" alignment="CENTER_LEFT" styleClass="admin-users-filters">
+                <TextField fx:id="searchField"
+                           promptText="Tìm theo mã ID, tên đăng nhập hoặc email..."
+                           minHeight="38" prefHeight="38" maxHeight="38" HBox.hgrow="ALWAYS"/>
+                <ComboBox fx:id="roleFilterComboBox" prefWidth="150"
+                          minHeight="38" prefHeight="38" maxHeight="38"/>
+                <ComboBox fx:id="statusFilterComboBox" prefWidth="190"
+                          minHeight="38" prefHeight="38" maxHeight="38"/>
+                <Label fx:id="summaryCountLabel" text="Hiển thị: 0 / 0 tài khoản"
+                       minHeight="38" styleClass="admin-users-count"/>
+            </HBox>
+
+            <!-- Bảng danh sách tài khoản -->
+            <TableView fx:id="userTable" VBox.vgrow="ALWAYS" styleClass="admin-users-table">
+                <columns>
+                    <TableColumn fx:id="idColumn" text="Mã ID" prefWidth="110"/>
+                    <TableColumn fx:id="usernameColumn" text="Tên đăng nhập" prefWidth="160"/>
+                    <TableColumn fx:id="emailColumn" text="Email" prefWidth="220"/>
+                    <TableColumn fx:id="roleColumn" text="Vai trò" prefWidth="110"/>
+                    <TableColumn fx:id="statusColumn" text="Trạng thái" prefWidth="140"/>
+                    <TableColumn fx:id="actionColumn" text="Hành động" prefWidth="150"/>
+                </columns>
+                <columnResizePolicy>
+                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+                </columnResizePolicy>
+            </TableView>
+        </VBox>
+    </center>
+</BorderPane>

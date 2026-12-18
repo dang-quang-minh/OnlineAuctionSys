@@ -75,7 +75,8 @@
                     <includeTestResources>false</includeTestResources>
                     <consoleOutput>true</consoleOutput>
                     <violationSeverity>warning</violationSeverity>
-                    <failOnViolation>false</failOnViolation>
+                    <!-- Bắt buộc build fail nếu còn bất kỳ vi phạm Checkstyle nào (Week 15). -->
+                    <failOnViolation>true</failOnViolation>
                 </configuration>
                 <executions>
                     <execution>

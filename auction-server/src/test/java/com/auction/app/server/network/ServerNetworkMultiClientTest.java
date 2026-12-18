@@ -1,29 +1,34 @@
 package com.auction.app.server.network;
 
+import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.LoginDTO;
 import com.auction.app.common.dto.LoginResultDTO;
 import com.auction.app.common.dto.NetworkMessage;
+import com.auction.app.common.dto.NetworkMessageJsonCodec;
 import com.auction.app.common.dto.RegisterRequestDTO;
 import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.product.Art;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.server.service.AccountService;
 import com.auction.app.server.service.AuctionManager;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -71,26 +76,29 @@ class ServerNetworkMultiClientTest {
         // Không đóng auctionManager.getInstance() để tránh ảnh hưởng test khác
     }
 
+    // Client kiểm thử giao tiếp qua JSON UTF-8 theo dòng (thay thế ObjectInputStream/ObjectOutputStream).
     static class TestClient implements AutoCloseable {
         final Socket socket;
-        final ObjectOutputStream out;
-        final ObjectInputStream in;
+        final BufferedWriter out;
+        final BufferedReader in;
         final BlockingQueue<NetworkMessage> inbox = new LinkedBlockingQueue<>();
         volatile boolean running = true;
 
         TestClient(int port) throws Exception {
             socket = new Socket("localhost", port);
-            out = new ObjectOutputStream(socket.getOutputStream());
-            out.flush();
-            in = new ObjectInputStream(socket.getInputStream());
+            out = new BufferedWriter(
+                    new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+            in = new BufferedReader(
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
             Thread reader = new Thread(() -> {
                 try {
                     while (running) {
-                        Object obj = in.readObject();
-                        if (obj instanceof NetworkMessage msg) {
-                            inbox.offer(msg);
+                        NetworkMessage msg = NetworkMessageJsonCodec.readMessage(in);
+                        if (msg == null) {
+                            break;
                         }
+                        inbox.offer(msg);
                     }
                 } catch (Exception ignored) {
                 }
@@ -100,8 +108,7 @@ class ServerNetworkMultiClientTest {
         }
 
         void send(NetworkMessage msg) throws Exception {
-            out.writeObject(msg);
-            out.flush();
+            NetworkMessageJsonCodec.writeMessage(out, msg);
         }
 
         NetworkMessage receive(long timeoutMs) throws InterruptedException {
@@ -196,6 +203,63 @@ class ServerNetworkMultiClientTest {
             NetworkMessage bidResult = client.receive(3000);
             assertEquals(NetworkMessage.ERROR, bidResult.getType());
             assertTrue(String.valueOf(bidResult.getPayload()).contains("cần đăng nhập"));
+        }
+    }
+
+    @Test
+    void loggedInBidderCannotBidWhileLockedAndCanBidAfterUnlock() throws Exception {
+        try (TestClient bidder = new TestClient(port);
+             TestClient admin = new TestClient(port)) {
+            String bidderId = login(bidder, "bidder1", "pass123").userId();
+            login(admin, "admin", "admin123");
+            NetworkMessage bid = new NetworkMessage(
+                    NetworkMessage.PLACE_BID, new BidRequestDTO(testAuctionId, bidderId, 150));
+
+            admin.send(new NetworkMessage(NetworkMessage.USER_LOCK, "bidder1"));
+            assertEquals(NetworkMessage.USER_LOCK_RESULT, admin.receive(3000).getType());
+            bidder.send(bid);
+            NetworkMessage rejected = bidder.receive(3000);
+            assertEquals(NetworkMessage.ERROR, rejected.getType());
+            assertTrue(String.valueOf(rejected.getPayload()).contains("đã bị khóa"));
+            assertTrue(auctionManager.getAuction(testAuctionId).orElseThrow().getBidHistory().isEmpty());
+
+            admin.send(new NetworkMessage(NetworkMessage.USER_UNLOCK, "bidder1"));
+            assertEquals(NetworkMessage.USER_UNLOCK_RESULT, admin.receive(3000).getType());
+            bidder.send(bid);
+            assertEquals(NetworkMessage.NEW_BID, bidder.receive(3000).getType());
+            assertEquals(NetworkMessage.BID_RESULT, bidder.receive(3000).getType());
+        }
+    }
+
+    @Test
+    void watchingClientReceivesRefreshAndCanReadTheExtendedDeadline() throws Exception {
+        Instant originalDeadline = Instant.now().plusSeconds(20);
+        Seller seller = new Seller("S1", "seller1", "pass", "seller@test.com");
+        Art product = new Art("P2", seller.getId(), "Art", 100, "Artist");
+        String auctionId = "AUC-" + UUID.randomUUID();
+        Auction auction = new Auction(auctionId, product, seller, originalDeadline);
+        auction.start();
+        auctionManager.createAuction(auction);
+
+        try (TestClient bidder = new TestClient(port);
+             TestClient viewer = new TestClient(port)) {
+            String bidderId = login(bidder, "bidder1", "pass123").userId();
+            login(viewer, "bidder2", "pass123");
+            bidder.send(new NetworkMessage(
+                    NetworkMessage.PLACE_BID, new BidRequestDTO(auctionId, bidderId, 150)));
+
+            NetworkMessage newBid = viewer.receive(3000);
+            assertEquals(NetworkMessage.NEW_BID, newBid.getType());
+            NetworkMessage refresh = viewer.receive(3000);
+            assertEquals(NetworkMessage.AUCTION_LIST, refresh.getType());
+            assertEquals("REFRESH", refresh.getPayload());
+
+            viewer.send(new NetworkMessage(NetworkMessage.AUCTION_DETAIL, auctionId));
+            NetworkMessage detail = viewer.receive(3000);
+            assertEquals(NetworkMessage.AUCTION_DETAIL_RESULT, detail.getType());
+            AuctionDetailDTO payload = (AuctionDetailDTO) detail.getPayload();
+            assertEquals(originalDeadline.plusSeconds(30), payload.auction().endsAt());
+            assertEquals(List.of(newBid.getPayload()), payload.bids());
         }
     }
 

@@ -21,10 +21,26 @@ public record AuctionViewData(
         Instant endsAt,
         String status,
         String description,
-        String winnerBidderId) {
+        String winnerBidderId,
+        String winnerUsername) {
     private static final DateTimeFormatter END_TIME_FORMAT = DateTimeFormatter
             .ofPattern("HH:mm, dd/MM/yyyy", Locale.forLanguageTag("vi-VN"))
             .withZone(ZoneId.systemDefault());
+
+    public AuctionViewData(
+            String auctionId,
+            String productName,
+            String seller,
+            String startingPrice,
+            String currentPrice,
+            int bidCount,
+            Instant endsAt,
+            String status,
+            String description,
+            String winnerBidderId) {
+        this(auctionId, productName, seller, startingPrice, currentPrice, bidCount,
+                endsAt, status, description, winnerBidderId, null);
+    }
 
     public String getAuctionId() {
         return auctionId;
@@ -72,5 +88,13 @@ public record AuctionViewData(
 
     public String getWinnerBidderId() {
         return winnerBidderId;
+    }
+
+    public String getWinnerUsername() {
+        return winnerUsername;
+    }
+
+    public String getWinnerDisplay() {
+        return winnerUsername != null && !winnerUsername.isBlank() ? winnerUsername : winnerBidderId;
     }
 }

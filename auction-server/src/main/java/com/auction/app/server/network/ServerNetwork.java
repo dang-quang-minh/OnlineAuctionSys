@@ -5,24 +5,19 @@ import com.auction.app.common.dto.AuctionDetailDTO;
 import com.auction.app.common.dto.BidDTO;
 import com.auction.app.common.dto.BidRequestDTO;
 import com.auction.app.common.dto.NetworkMessage;
-import com.auction.app.common.dto.ProductDetailDTO;
+import com.auction.app.common.dto.ProductResultDTO;
 import com.auction.app.common.exception.AuctionClosedException;
 import com.auction.app.common.exception.InvalidBidException;
 import com.auction.app.common.model.Auction;
-import com.auction.app.common.model.product.Art;
-import com.auction.app.common.model.product.Artifact;
-import com.auction.app.common.model.product.Product;
-import com.auction.app.common.model.product.Vehicle;
 import com.auction.app.common.observer.Observer;
 import com.auction.app.server.service.AccountService;
+import com.auction.app.server.service.AuctionHandler;
 import com.auction.app.server.service.AuctionManager;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -40,6 +35,8 @@ public final class ServerNetwork implements AutoCloseable {
 
     private final int requestedPort;
     private final AuctionManager auctionManager;
+    private final AuctionHandler auctionHandler;
+    private final AccountHandler accountHandler;
     private final MessageDispatcher dispatcher;
     private final ProductCatalogHandler productCatalogHandler;
     private final AccountService accountService;
@@ -113,11 +110,15 @@ public final class ServerNetwork implements AutoCloseable {
             AccountHandler accountHandler,
             ProductCatalogHandler productCatalogHandler,
             AccountService accountService) {
-        this(port, auctionManager, accountHandler, productCatalogHandler, accountService,
+        this(
+                port,
+                auctionManager,
+                accountHandler,
+                productCatalogHandler,
+                accountService,
                 auctionManager::createAuction);
     }
 
-    /** Nhận thao tác mở phiên đã được cấu hình lưu trữ từ ServerLauncher. */
     public ServerNetwork(
             int port,
             AuctionManager auctionManager,
@@ -133,18 +134,20 @@ public final class ServerNetwork implements AutoCloseable {
         this.requestedPort = port;
         this.auctionManager =
                 Objects.requireNonNull(auctionManager, "auctionManager");
+        this.auctionHandler = new AuctionHandler(auctionManager);
         AccountHandler checkedAccountHandler =
                 Objects.requireNonNull(accountHandler, "accountHandler");
+        this.accountHandler = Objects.requireNonNull(accountHandler, "accountHandler");
         this.productCatalogHandler =
                 Objects.requireNonNull(productCatalogHandler, "productCatalogHandler");
         this.accountService = Objects.requireNonNull(accountService, "accountService");
         this.auctionCreator = Objects.requireNonNull(auctionCreator, "auctionCreator");
 
+        // Đăng ký bảng điều phối (route) cho từng loại thông điệp từ Client.
+        // Các lệnh quản lý tài khoản (LOGIN, REGISTER, USER_LIST, USER_LOCK, USER_UNLOCK) đi qua AccountHandler.
         this.dispatcher = new MessageDispatcher();
         dispatcher.register(NetworkMessage.LOGIN, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.REGISTER, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_LOCK, checkedAccountHandler::handle);
-        dispatcher.register(NetworkMessage.USER_UNLOCK, checkedAccountHandler::handle);
         dispatcher.register(NetworkMessage.AUCTION_LIST, this::handleAuctionList);
         dispatcher.register(NetworkMessage.AUCTION_DETAIL, this::handleAuctionDetail);
         dispatcher.register(NetworkMessage.AUCTION_CANCEL, this::handleCancelAuction);
@@ -200,6 +203,7 @@ public final class ServerNetwork implements AutoCloseable {
                         socket,
                         dispatcher,
                         auctionManager,
+                        accountHandler,
                         productCatalogHandler,
                         this::removeClient,
                         this::addClient,
@@ -267,44 +271,13 @@ public final class ServerNetwork implements AutoCloseable {
         if (!(message.getPayload() instanceof String auctionId) || auctionId.isBlank()) {
             return error("Payload AUCTION_DETAIL không hợp lệ.");
         }
-        Optional<Auction> auctionOpt = auctionManager.getAuction(auctionId);
-        if (auctionOpt.isEmpty()) {
-            return error("Không tìm thấy phiên đấu giá: " + auctionId);
+        try {
+            // Service gom dữ liệu chi tiết nhất quán. Route đóng DTO vào phản hồi Socket.
+            AuctionDetailDTO detail = auctionHandler.getAuctionDetail(auctionId);
+            return new NetworkMessage(NetworkMessage.AUCTION_DETAIL_RESULT, detail);
+        } catch (IllegalArgumentException exception) {
+            return error(exception.getMessage());
         }
-        Auction auction = auctionOpt.get();
-        AuctionDTO auctionDto = new AuctionDTO(
-                auction.getAuctionId(),
-                auction.getProduct().getName(),
-                auction.getCurrentPrice(),
-                auction.getStatus(),
-                auction.getEndsAt(),
-                auction.getWinnerBidderId());
-        Product product = auction.getProduct();
-        String artist = product instanceof Art art ? art.getArtist() : null;
-        String origin = product instanceof Artifact artifact ? artifact.getOrigin() : null;
-        Integer year = product instanceof Vehicle vehicle ? vehicle.getManufacturingYear() : null;
-        ProductDetailDTO productDetail = new ProductDetailDTO(
-                product.getId(),
-                product.getSellerId(),
-                product.getProductType(),
-                product.getName(),
-                product.getStartingPrice(),
-                artist,
-                origin,
-                year);
-        String sellerUsername = auction.getSeller() != null
-                ? auction.getSeller().getUsername()
-                : "unknown";
-        List<BidDTO> bidHistory = auction.getBidHistory().stream()
-                .map(bid -> new BidDTO(
-                        bid.getBidId(),
-                        auction.getAuctionId(),
-                        bid.getBidderId(),
-                        bid.getAmount(),
-                        bid.getBidTime()))
-                .toList();
-        AuctionDetailDTO detail = new AuctionDetailDTO(auctionDto, productDetail, sellerUsername, bidHistory);
-        return new NetworkMessage(NetworkMessage.AUCTION_DETAIL_RESULT, detail);
     }
 
     private NetworkMessage handleCancelAuction(NetworkMessage message) {
@@ -315,7 +288,7 @@ public final class ServerNetwork implements AutoCloseable {
             auctionManager.cancelAuction(auctionId);
             return new NetworkMessage(
                     NetworkMessage.AUCTION_CANCEL_RESULT,
-                    new com.auction.app.common.dto.ProductResultDTO(
+                    new ProductResultDTO(
                             auctionId, true, "Đã hủy phiên " + auctionId + " thành công."));
         } catch (Exception e) {
             return error("Không thể hủy phiên: " + e.getMessage());
@@ -398,13 +371,16 @@ public final class ServerNetwork implements AutoCloseable {
         ArrayList<AuctionDTO> result = new ArrayList<>();
 
         for (Auction auction : manager.getVisibleAuctions().values()) {
+            String winnerBidderId = auction.getWinnerBidderId();
             result.add(new AuctionDTO(
                     auction.getAuctionId(),
                     auction.getProduct().getName(),
                     auction.getCurrentPrice(),
                     auction.getStatus(),
                     auction.getEndsAt(),
-                    auction.getWinnerBidderId()));
+                    winnerBidderId,
+                    auction.getBidHistory().size(),
+                    manager.resolveUsername(winnerBidderId)));
         }
 
         return result;

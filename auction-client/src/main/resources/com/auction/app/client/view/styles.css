@@ -1,5 +1,5 @@
 /* ==========================================================================
-   THEME STYLESHEET: ĐẤU GIÁ NHANH GỌN (HỖ TRỢ DARK & LIGHT MODE)
+   THEME STYLESHEET: OUTOFMONEYERROR (HỖ TRỢ DARK & LIGHT MODE)
    ========================================================================== */
 
 .root {
@@ -501,4 +501,2340 @@
     -fx-text-fill: #ef4444;
     -fx-font-size: 12px;
     -fx-font-weight: 600;
+}
+
+/* Login page: warm cream surfaces, rounded cards, and tactile coral controls. */
+.light-theme.login-view {
+    -fx-background-color: #fffaf0;
+}
+
+.light-theme.login-view .info-panel-2-3 {
+    -fx-background-color: linear-gradient(to bottom right, #fffbeb, #fdf8f6);
+    -fx-padding: 36 38 24 40;
+}
+
+.light-theme.login-view .form-panel-1-3 {
+    -fx-background-color: #fffefd;
+    -fx-border-color: transparent transparent transparent #f4e7d2;
+}
+
+.light-theme.login-view .label {
+    -fx-text-fill: #292524;
+}
+
+.light-theme.login-view .text-muted {
+    -fx-text-fill: #78716c;
+}
+
+.light-theme.login-view .app-title {
+    -fx-font-size: 28px;
+    -fx-text-fill: #9a3412;
+}
+
+.light-theme.login-view .panel-title {
+    -fx-font-size: 25px;
+    -fx-text-fill: #292524;
+}
+
+.light-theme.login-view .info-card,
+.light-theme.login-view .login-auctions-panel {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #fde68a;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 20px;
+    -fx-background-radius: 20px;
+    -fx-padding: 13 16;
+    -fx-effect: dropshadow(gaussian, rgba(120, 78, 20, 0.06), 8, 0, 0, 2);
+}
+
+.light-theme.login-view .login-card-heading {
+    -fx-font-size: 14px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #292524;
+}
+
+.light-theme.login-view .login-step-icon,
+.light-theme.login-view .login-safety-icon,
+.light-theme.login-view .login-live-icon {
+    -fx-min-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-width: 30px;
+    -fx-pref-height: 30px;
+    -fx-alignment: center;
+    -fx-background-radius: 99px;
+    -fx-font-size: 15px;
+}
+
+.light-theme.login-view .login-step-icon {
+    -fx-background-color: #ede9fe;
+}
+
+.light-theme.login-view .login-safety-icon {
+    -fx-background-color: #d1fae5;
+}
+
+.light-theme.login-view .login-live-icon {
+    -fx-background-color: #ffedd5;
+}
+
+.light-theme.login-view .login-auctions-panel {
+    -fx-border-color: #fdba74;
+}
+
+.light-theme.login-view .login-auction-ticket {
+    -fx-background-color: #fffaf0;
+    -fx-border-color: #fed7aa;
+    -fx-border-width: 1px;
+    -fx-border-radius: 14px;
+    -fx-background-radius: 14px;
+    -fx-padding: 8 9;
+}
+
+.light-theme.login-view .login-ticket-icon {
+    -fx-min-width: 46px;
+    -fx-min-height: 46px;
+    -fx-pref-width: 46px;
+    -fx-pref-height: 46px;
+    -fx-background-color: #ede9fe;
+    -fx-background-radius: 12px;
+}
+
+.light-theme.login-view .login-ticket-glyph {
+    -fx-font-size: 23px;
+}
+
+.light-theme.login-view .login-ticket-name {
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #57534e;
+}
+
+.light-theme.login-view .login-ticket-status {
+    -fx-background-color: #d1fae5;
+    -fx-background-radius: 99px;
+    -fx-padding: 3 6;
+    -fx-font-size: 8px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #047857;
+}
+
+.light-theme.login-view .login-ticket-price {
+    -fx-font-size: 16px;
+    -fx-font-weight: 900;
+    -fx-text-fill: #292524;
+}
+
+.light-theme.login-view .login-ticket-countdown {
+    -fx-min-width: 72px;
+    -fx-background-color: #ffedd5;
+    -fx-background-radius: 12px;
+    -fx-padding: 5 7;
+}
+
+.light-theme.login-view .login-ticket-fire {
+    -fx-font-size: 13px;
+}
+
+.light-theme.login-view .login-ticket-time {
+    -fx-font-size: 11px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #c2410c;
+}
+
+.light-theme.login-view .login-auction-message {
+    -fx-font-size: 12px;
+}
+
+.light-theme.login-view .field-label {
+    -fx-text-fill: #57534e;
+}
+
+.light-theme.login-view .text-field,
+.light-theme.login-view .password-field {
+    -fx-background-color: #fffefd;
+    -fx-text-fill: #292524;
+    -fx-prompt-text-fill: #a8a29e;
+    -fx-border-color: #e7d9c7;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 16px;
+    -fx-background-radius: 16px;
+    -fx-padding: 11 15;
+}
+
+.light-theme.login-view .text-field:focused,
+.light-theme.login-view .password-field:focused {
+    -fx-border-color: #ff6b4a;
+    -fx-effect: dropshadow(gaussian, rgba(255, 107, 74, 0.18), 8, 0, 0, 0);
+}
+
+.light-theme.login-view .btn-gold {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: transparent transparent #d95539 transparent;
+    -fx-border-width: 0 0 4px 0;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-padding: 12 20 14 20;
+    -fx-effect: dropshadow(gaussian, rgba(217, 85, 57, 0.2), 8, 0, 0, 3);
+}
+
+.light-theme.login-view .btn-gold:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.light-theme.login-view .btn-theme-toggle {
+    -fx-background-color: #fff7ed;
+    -fx-border-color: #fed7aa;
+    -fx-text-fill: #9a3412;
+}
+
+.light-theme.login-view .hyperlink {
+    -fx-text-fill: #ea580c;
+}
+
+.dark-theme.login-view {
+    -fx-background-color: #171310;
+}
+
+.dark-theme.login-view .info-panel-2-3 {
+    -fx-background-color: linear-gradient(to bottom right, #241c16, #201811);
+    -fx-padding: 36 38 24 40;
+}
+
+.dark-theme.login-view .form-panel-1-3 {
+    -fx-background-color: #191512;
+    -fx-border-color: transparent transparent transparent rgba(253, 230, 138, 0.16);
+}
+
+.dark-theme.login-view .label {
+    -fx-text-fill: #f5eee6;
+}
+
+.dark-theme.login-view .check-box {
+    -fx-text-fill: #e2e8f0;
+}
+
+.dark-theme.login-view .check-box .box {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #64748b;
+}
+
+.dark-theme.login-view .check-box:selected .mark {
+    -fx-background-color: #f8fafc;
+}
+
+.dark-theme.login-view .text-muted {
+    -fx-text-fill: #c3b5a8;
+}
+
+.dark-theme.login-view .app-title {
+    -fx-font-size: 28px;
+    -fx-text-fill: #ffad87;
+}
+
+.dark-theme.login-view .panel-title {
+    -fx-font-size: 25px;
+    -fx-text-fill: #fff7ed;
+}
+
+.dark-theme.login-view .info-card,
+.dark-theme.login-view .login-auctions-panel {
+    -fx-background-color: #2a211a;
+    -fx-border-color: rgba(253, 230, 138, 0.45);
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 20px;
+    -fx-background-radius: 20px;
+    -fx-padding: 13 16;
+}
+
+.dark-theme.login-view .login-card-heading {
+    -fx-font-size: 14px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #fff7ed;
+}
+
+.dark-theme.login-view .login-step-icon,
+.dark-theme.login-view .login-safety-icon,
+.dark-theme.login-view .login-live-icon {
+    -fx-min-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-width: 30px;
+    -fx-pref-height: 30px;
+    -fx-alignment: center;
+    -fx-background-radius: 99px;
+    -fx-font-size: 15px;
+}
+
+.dark-theme.login-view .login-step-icon {
+    -fx-background-color: #3b2e58;
+}
+
+.dark-theme.login-view .login-safety-icon {
+    -fx-background-color: #143b30;
+}
+
+.dark-theme.login-view .login-live-icon {
+    -fx-background-color: #4a2b1c;
+}
+
+.dark-theme.login-view .login-auctions-panel {
+    -fx-border-color: rgba(255, 107, 74, 0.65);
+}
+
+.dark-theme.login-view .login-auction-ticket {
+    -fx-background-color: #211a15;
+    -fx-border-color: rgba(253, 186, 116, 0.32);
+    -fx-border-width: 1px;
+    -fx-border-radius: 14px;
+    -fx-background-radius: 14px;
+    -fx-padding: 8 9;
+}
+
+.dark-theme.login-view .login-ticket-icon {
+    -fx-min-width: 46px;
+    -fx-min-height: 46px;
+    -fx-pref-width: 46px;
+    -fx-pref-height: 46px;
+    -fx-background-color: #3b2e58;
+    -fx-background-radius: 12px;
+}
+
+.dark-theme.login-view .login-ticket-glyph {
+    -fx-font-size: 23px;
+}
+
+.dark-theme.login-view .login-ticket-name {
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #d6c9bc;
+}
+
+.dark-theme.login-view .login-ticket-status {
+    -fx-background-color: #143b30;
+    -fx-background-radius: 99px;
+    -fx-padding: 3 6;
+    -fx-font-size: 8px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #6ee7b7;
+}
+
+.dark-theme.login-view .login-ticket-price {
+    -fx-font-size: 16px;
+    -fx-font-weight: 900;
+    -fx-text-fill: #fff7ed;
+}
+
+.dark-theme.login-view .login-ticket-countdown {
+    -fx-min-width: 72px;
+    -fx-background-color: #4a2b1c;
+    -fx-background-radius: 12px;
+    -fx-padding: 5 7;
+}
+
+.dark-theme.login-view .login-ticket-fire {
+    -fx-font-size: 13px;
+}
+
+.dark-theme.login-view .login-ticket-time {
+    -fx-font-size: 11px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.login-view .login-auction-message {
+    -fx-font-size: 12px;
+}
+
+.dark-theme.login-view .field-label {
+    -fx-text-fill: #e7d9c7;
+}
+
+.dark-theme.login-view .text-field,
+.dark-theme.login-view .password-field {
+    -fx-background-color: #211a15;
+    -fx-text-fill: #fff7ed;
+    -fx-prompt-text-fill: #a8998b;
+    -fx-border-color: #594637;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 16px;
+    -fx-background-radius: 16px;
+    -fx-padding: 11 15;
+}
+
+.dark-theme.login-view .text-field:focused,
+.dark-theme.login-view .password-field:focused {
+    -fx-border-color: #ff8a68;
+    -fx-effect: dropshadow(gaussian, rgba(255, 107, 74, 0.24), 8, 0, 0, 0);
+}
+
+.dark-theme.login-view .btn-gold {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: transparent transparent #c64a31 transparent;
+    -fx-border-width: 0 0 4px 0;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-padding: 12 20 14 20;
+}
+
+.dark-theme.login-view .btn-gold:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.dark-theme.login-view .btn-theme-toggle {
+    -fx-background-color: #2a211a;
+    -fx-border-color: #594637;
+    -fx-text-fill: #f5eee6;
+}
+
+.dark-theme.login-view .hyperlink {
+    -fx-text-fill: #ff9a79;
+}
+
+/* Warm palette shared by the remaining application screens. */
+.light-theme.signup-view,
+.light-theme.main-page-view,
+.light-theme.seller-products-view,
+.light-theme.auction-room-view {
+    -fx-background-color: #fffaf0;
+}
+
+.dark-theme.signup-view,
+.dark-theme.main-page-view,
+.dark-theme.seller-products-view,
+.dark-theme.auction-room-view {
+    -fx-background-color: #171310;
+}
+
+.light-theme.signup-view .info-panel-2-3,
+.light-theme.main-page-view,
+.light-theme.seller-products-view,
+.light-theme.auction-room-view {
+    -fx-background-color: linear-gradient(to bottom right, #fffbeb, #fdf8f6);
+}
+
+.dark-theme.signup-view .info-panel-2-3,
+.dark-theme.main-page-view,
+.dark-theme.seller-products-view,
+.dark-theme.auction-room-view {
+    -fx-background-color: linear-gradient(to bottom right, #241c16, #201811);
+}
+
+.light-theme.signup-view .form-panel-1-3 {
+    -fx-background-color: #fffefd;
+    -fx-border-color: transparent transparent transparent #f4e7d2;
+}
+
+.dark-theme.signup-view .form-panel-1-3 {
+    -fx-background-color: #191512;
+    -fx-border-color: transparent transparent transparent rgba(253, 230, 138, 0.16);
+}
+
+.light-theme.signup-view .label,
+.light-theme.main-page-view .label,
+.light-theme.seller-products-view .label,
+.light-theme.auction-room-view .label {
+    -fx-text-fill: #292524;
+}
+
+.dark-theme.signup-view .label,
+.dark-theme.main-page-view .label,
+.dark-theme.seller-products-view .label,
+.dark-theme.auction-room-view .label {
+    -fx-text-fill: #f5eee6;
+}
+
+.light-theme.signup-view .text-muted,
+.light-theme.main-page-view .text-muted,
+.light-theme.seller-products-view .text-muted,
+.light-theme.auction-room-view .text-muted {
+    -fx-text-fill: #78716c;
+}
+
+.dark-theme.signup-view .text-muted,
+.dark-theme.main-page-view .text-muted,
+.dark-theme.seller-products-view .text-muted,
+.dark-theme.auction-room-view .text-muted {
+    -fx-text-fill: #c3b5a8;
+}
+
+.light-theme.signup-view .app-title,
+.light-theme.signup-view .header-brand-title,
+.light-theme.main-page-view .header-brand-title,
+.light-theme.seller-products-view .header-brand-title,
+.light-theme.auction-room-view .header-brand-title {
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.signup-view .app-title,
+.dark-theme.signup-view .header-brand-title,
+.dark-theme.main-page-view .header-brand-title,
+.dark-theme.seller-products-view .header-brand-title,
+.dark-theme.auction-room-view .header-brand-title {
+    -fx-text-fill: #ffad87;
+}
+
+.light-theme.signup-view .panel-title,
+.light-theme.main-page-view .section-heading,
+.light-theme.seller-products-view .section-heading,
+.light-theme.auction-room-view .section-heading {
+    -fx-text-fill: #292524;
+}
+
+.dark-theme.signup-view .panel-title,
+.dark-theme.main-page-view .section-heading,
+.dark-theme.seller-products-view .section-heading,
+.dark-theme.auction-room-view .section-heading {
+    -fx-text-fill: #fff7ed;
+}
+
+.light-theme.signup-view .info-card,
+.light-theme.main-page-view .stat-card,
+.light-theme.seller-products-view .seller-form-panel,
+.light-theme.seller-products-view .seller-table-panel,
+.light-theme.auction-room-view .info-card,
+.light-theme.auction-room-view .stat-card,
+.light-theme.auction-room-view .bid-history-panel {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #fde68a;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 20px;
+    -fx-background-radius: 20px;
+    -fx-effect: dropshadow(gaussian, rgba(120, 78, 20, 0.06), 8, 0, 0, 2);
+}
+
+.dark-theme.signup-view .info-card,
+.dark-theme.main-page-view .stat-card,
+.dark-theme.seller-products-view .seller-form-panel,
+.dark-theme.seller-products-view .seller-table-panel,
+.dark-theme.auction-room-view .info-card,
+.dark-theme.auction-room-view .stat-card,
+.dark-theme.auction-room-view .bid-history-panel {
+    -fx-background-color: #2a211a;
+    -fx-border-color: rgba(253, 230, 138, 0.38);
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 20px;
+    -fx-background-radius: 20px;
+}
+
+.light-theme.main-page-view .top-bar,
+.light-theme.seller-products-view .top-bar,
+.dark-theme.main-page-view .top-bar,
+.dark-theme.seller-products-view .top-bar {
+    -fx-background-color: #fffefd;
+    -fx-border-color: transparent transparent #fde68a transparent;
+    -fx-border-width: 0 0 1.5px 0;
+}
+
+.dark-theme.main-page-view .top-bar,
+.dark-theme.seller-products-view .top-bar {
+    -fx-background-color: #211a15;
+    -fx-border-color: transparent transparent rgba(253, 230, 138, 0.24) transparent;
+}
+
+.light-theme.main-page-view .table-view,
+.light-theme.seller-products-view .table-view,
+.light-theme.auction-room-view .table-view {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #fde68a;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 18px;
+    -fx-background-radius: 18px;
+}
+
+.dark-theme.main-page-view .table-view,
+.dark-theme.seller-products-view .table-view,
+.dark-theme.auction-room-view .table-view {
+    -fx-background-color: #211a15;
+    -fx-border-color: rgba(253, 230, 138, 0.32);
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 18px;
+    -fx-background-radius: 18px;
+}
+
+.light-theme.main-page-view .table-view .column-header-background,
+.light-theme.seller-products-view .table-view .column-header-background,
+.light-theme.auction-room-view .table-view .column-header-background {
+    -fx-background-color: #fff7ed;
+}
+
+.dark-theme.main-page-view .table-view .column-header-background,
+.dark-theme.seller-products-view .table-view .column-header-background,
+.dark-theme.auction-room-view .table-view .column-header-background {
+    -fx-background-color: #302419;
+}
+
+.light-theme.main-page-view .table-view .column-header,
+.light-theme.seller-products-view .table-view .column-header,
+.light-theme.auction-room-view .table-view .column-header {
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.main-page-view .table-view .column-header,
+.dark-theme.seller-products-view .table-view .column-header,
+.dark-theme.auction-room-view .table-view .column-header {
+    -fx-text-fill: #fdba74;
+}
+
+.light-theme.main-page-view .table-view .table-row-cell,
+.light-theme.seller-products-view .table-view .table-row-cell,
+.light-theme.auction-room-view .table-view .table-row-cell {
+    -fx-background-color: #fffefd;
+    -fx-border-color: transparent transparent #f5eee6 transparent;
+}
+
+.light-theme.main-page-view .table-view .table-row-cell:odd,
+.light-theme.seller-products-view .table-view .table-row-cell:odd,
+.light-theme.auction-room-view .table-view .table-row-cell:odd {
+    -fx-background-color: #fffbeb;
+}
+
+.light-theme.main-page-view .table-view .table-row-cell:hover,
+.light-theme.seller-products-view .table-view .table-row-cell:hover,
+.light-theme.auction-room-view .table-view .table-row-cell:hover {
+    -fx-background-color: #fff1df;
+}
+
+.light-theme.main-page-view .table-view .table-row-cell:selected,
+.light-theme.seller-products-view .table-view .table-row-cell:selected,
+.light-theme.auction-room-view .table-view .table-row-cell:selected {
+    -fx-background-color: #ffedd5;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell,
+.dark-theme.seller-products-view .table-view .table-row-cell,
+.dark-theme.auction-room-view .table-view .table-row-cell {
+    -fx-background-color: #211a15;
+    -fx-border-color: transparent transparent rgba(253, 230, 138, 0.08) transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:odd,
+.dark-theme.seller-products-view .table-view .table-row-cell:odd,
+.dark-theme.auction-room-view .table-view .table-row-cell:odd {
+    -fx-background-color: #2a211a;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:hover,
+.dark-theme.seller-products-view .table-view .table-row-cell:hover,
+.dark-theme.auction-room-view .table-view .table-row-cell:hover {
+    -fx-background-color: #3b2e22;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:selected,
+.dark-theme.seller-products-view .table-view .table-row-cell:selected,
+.dark-theme.auction-room-view .table-view .table-row-cell:selected {
+    -fx-background-color: #4a2b1c;
+}
+
+.light-theme.main-page-view .table-view .table-cell,
+.light-theme.seller-products-view .table-view .table-cell,
+.light-theme.auction-room-view .table-view .table-cell {
+    -fx-text-fill: #44403c;
+}
+
+.dark-theme.main-page-view .table-view .table-cell,
+.dark-theme.seller-products-view .table-view .table-cell,
+.dark-theme.auction-room-view .table-view .table-cell {
+    -fx-text-fill: #f5eee6;
+}
+
+.light-theme.signup-view .text-field,
+.light-theme.signup-view .password-field,
+.light-theme.signup-view .combo-box,
+.light-theme.main-page-view .text-field,
+.light-theme.seller-products-view .text-field,
+.light-theme.seller-products-view .combo-box,
+.light-theme.auction-room-view .text-field {
+    -fx-background-color: #fffefd;
+    -fx-text-fill: #292524;
+    -fx-prompt-text-fill: #a8a29e;
+    -fx-border-color: #e7d9c7;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 16px;
+    -fx-background-radius: 16px;
+}
+
+.dark-theme.signup-view .text-field,
+.dark-theme.signup-view .password-field,
+.dark-theme.signup-view .combo-box,
+.dark-theme.main-page-view .text-field,
+.dark-theme.seller-products-view .text-field,
+.dark-theme.seller-products-view .combo-box,
+.dark-theme.auction-room-view .text-field {
+    -fx-background-color: #211a15;
+    -fx-text-fill: #fff7ed;
+    -fx-prompt-text-fill: #a8998b;
+    -fx-border-color: #594637;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 16px;
+    -fx-background-radius: 16px;
+}
+
+.light-theme.signup-view .text-field:focused,
+.light-theme.signup-view .password-field:focused,
+.light-theme.signup-view .combo-box:focused,
+.light-theme.main-page-view .text-field:focused,
+.light-theme.seller-products-view .text-field:focused,
+.light-theme.seller-products-view .combo-box:focused,
+.light-theme.auction-room-view .text-field:focused {
+    -fx-border-color: #ff6b4a;
+    -fx-effect: dropshadow(gaussian, rgba(255, 107, 74, 0.18), 8, 0, 0, 0);
+}
+
+.dark-theme.signup-view .text-field:focused,
+.dark-theme.signup-view .password-field:focused,
+.dark-theme.signup-view .combo-box:focused,
+.dark-theme.main-page-view .text-field:focused,
+.dark-theme.seller-products-view .text-field:focused,
+.dark-theme.seller-products-view .combo-box:focused,
+.dark-theme.auction-room-view .text-field:focused {
+    -fx-border-color: #ff8a68;
+    -fx-effect: dropshadow(gaussian, rgba(255, 107, 74, 0.24), 8, 0, 0, 0);
+}
+
+.light-theme .btn-gold {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: transparent transparent #d95539 transparent;
+    -fx-border-width: 0 0 4px 0;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-padding: 11 20 13 20;
+    -fx-effect: dropshadow(gaussian, rgba(217, 85, 57, 0.2), 8, 0, 0, 3);
+}
+
+.dark-theme .btn-gold {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: transparent transparent #c64a31 transparent;
+    -fx-border-width: 0 0 4px 0;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-padding: 11 20 13 20;
+}
+
+.light-theme .btn-secondary,
+.light-theme .btn-theme-toggle,
+.light-theme .btn-refresh {
+    -fx-background-color: #fff7ed;
+    -fx-border-color: #fed7aa;
+    -fx-border-width: 1px;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme .btn-secondary,
+.dark-theme .btn-theme-toggle,
+.dark-theme .btn-refresh {
+    -fx-background-color: #2a211a;
+    -fx-border-color: #594637;
+    -fx-border-width: 1px;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #f5eee6;
+}
+
+.light-theme.seller-products-view .btn-danger {
+    -fx-background-color: #fff1f0;
+    -fx-border-color: #fecaca;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #b91c1c;
+}
+
+.dark-theme.seller-products-view .btn-danger {
+    -fx-background-color: #3b1f1b;
+    -fx-border-color: #7f3027;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #fca5a5;
+}
+
+.light-theme.signup-view .hyperlink,
+.light-theme.main-page-view .hyperlink,
+.light-theme.seller-products-view .hyperlink,
+.light-theme.auction-room-view .hyperlink {
+    -fx-text-fill: #ea580c;
+}
+
+.dark-theme.signup-view .hyperlink,
+.dark-theme.main-page-view .hyperlink,
+.dark-theme.seller-products-view .hyperlink,
+.dark-theme.auction-room-view .hyperlink {
+    -fx-text-fill: #ff9a79;
+}
+
+.light-theme.main-page-view .user-tag {
+    -fx-background-color: #d1fae5;
+    -fx-border-color: #6ee7b7;
+    -fx-text-fill: #047857;
+}
+
+.dark-theme.main-page-view .user-tag {
+    -fx-background-color: #143b30;
+    -fx-border-color: #10b981;
+    -fx-text-fill: #6ee7b7;
+}
+
+.light-theme.seller-products-view .seller-table-panel,
+.light-theme.seller-products-view .seller-form-panel {
+    -fx-padding: 16;
+}
+
+.dark-theme.seller-products-view .seller-table-panel,
+.dark-theme.seller-products-view .seller-form-panel {
+    -fx-padding: 16;
+}
+
+.seller-products-view .split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 8;
+}
+
+/* Compact auction list controls and cells. */
+.main-page-view .btn-theme-toggle,
+.main-page-view .btn-refresh {
+    -fx-min-width: 36px;
+    -fx-pref-width: 36px;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-padding: 0;
+    -fx-font-size: 19px;
+    -fx-font-weight: 700;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+}
+
+.main-page-view .auction-filters {
+    -fx-padding: 2 0 4 0;
+}
+
+.main-page-view .filter-tab {
+    -fx-background-color: transparent;
+    -fx-text-fill: #78716c;
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-padding: 8 15;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-border-color: transparent;
+    -fx-cursor: hand;
+}
+
+.light-theme.main-page-view .filter-tab:hover {
+    -fx-background-color: #fff1df;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.main-page-view .filter-tab {
+    -fx-text-fill: #c3b5a8;
+}
+
+.dark-theme.main-page-view .filter-tab:hover {
+    -fx-background-color: #3b2e22;
+    -fx-text-fill: #ffba96;
+}
+
+.light-theme.main-page-view .filter-tab.active {
+    -fx-background-color: #ff6b4a;
+    -fx-text-fill: #ffffff;
+}
+
+.dark-theme.main-page-view .filter-tab.active {
+    -fx-background-color: #ff6b4a;
+    -fx-text-fill: #ffffff;
+}
+
+.main-page-view .table-view .table-row-cell {
+    -fx-cell-size: 56px;
+}
+
+.light-theme.main-page-view .table-view .table-row-cell:empty {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:empty {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.main-page-view .auction-product-name {
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+}
+
+.light-theme.main-page-view .auction-product-name {
+    -fx-text-fill: #292524;
+}
+
+.dark-theme.main-page-view .auction-product-name {
+    -fx-text-fill: #fff7ed;
+}
+
+.main-page-view .auction-product-id {
+    -fx-font-size: 10px;
+}
+
+.light-theme.main-page-view .auction-product-id {
+    -fx-text-fill: #a8a29e;
+}
+
+.dark-theme.main-page-view .auction-product-id {
+    -fx-text-fill: #a8998b;
+}
+
+.main-page-view .auction-status-badge {
+    -fx-padding: 5 10;
+    -fx-font-size: 10px;
+    -fx-font-weight: 800;
+    -fx-background-radius: 99px;
+}
+
+.light-theme.main-page-view .auction-status-badge.status-live {
+    -fx-background-color: #d1fae5;
+    -fx-text-fill: #047857;
+}
+
+.dark-theme.main-page-view .auction-status-badge.status-live {
+    -fx-background-color: #143b30;
+    -fx-text-fill: #6ee7b7;
+}
+
+.light-theme.main-page-view .auction-status-badge.status-ended {
+    -fx-background-color: #f5f5f4;
+    -fx-text-fill: #57534e;
+}
+
+.dark-theme.main-page-view .auction-status-badge.status-ended {
+    -fx-background-color: #3b3129;
+    -fx-text-fill: #d6c9bb;
+}
+
+.main-page-view .btn-action-table {
+    -fx-background-color: #ff6b4a;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 11px;
+    -fx-padding: 7 15;
+    -fx-background-radius: 12px;
+}
+
+.main-page-view .btn-action-table:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.light-theme.main-page-view .btn-theme-toggle:hover,
+.light-theme.main-page-view .btn-refresh:hover,
+.light-theme.seller-products-view .btn-refresh:hover {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #ff6b4a;
+    -fx-text-fill: #ffffff;
+    -fx-effect: dropshadow(gaussian, rgba(217, 85, 57, 0.22), 8, 0, 0, 2);
+}
+
+.dark-theme.main-page-view .btn-theme-toggle:hover,
+.dark-theme.main-page-view .btn-refresh:hover,
+.dark-theme.seller-products-view .btn-refresh:hover {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #ff8a68;
+    -fx-text-fill: #ffffff;
+}
+
+.main-page-view .table-view .table-cell {
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 8 12;
+}
+
+.light-theme.main-page-view .table-view .table-cell {
+    -fx-border-color: transparent transparent #e2e8f0 transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-cell {
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.main-page-view .table-view .table-row-cell:empty .table-cell {
+    -fx-border-color: transparent;
+}
+
+.main-page-view .table-view .column-header {
+    -fx-padding: 10 16;
+}
+
+.main-page-view .table-column-heading {
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 0 0 0 16;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.main-page-view .table-column-heading {
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.main-page-view {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.main-page-view .top-bar {
+    -fx-background-color: #0f172a;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.main-page-view .table-view {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.main-page-view .table-view .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:odd {
+    -fx-background-color: #1b2638;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:hover {
+    -fx-background-color: #263449;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:selected {
+    -fx-background-color: #334155;
+}
+
+.dark-theme.main-page-view .text-field {
+    -fx-background-color: #1e293b;
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.main-page-view .filter-tab {
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.main-page-view .filter-tab:hover {
+    -fx-background-color: #1e293b;
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.main-page-view .table-view .column-header-background {
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+}
+
+.dark-theme.main-page-view .table-view .table-row-cell:empty,
+.dark-theme.main-page-view .table-view .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.auction-room-view .bid-history-table {
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-border-width: 1.5px;
+    -fx-table-cell-border-color: transparent;
+}
+
+.auction-room-view .bid-history-table .column-header-background {
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+}
+
+.auction-room-view .bid-history-table .table-cell {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-insets: 0;
+}
+
+.auction-room-view .bid-history-table .table-row-cell {
+    -fx-border-width: 0 0 1 0;
+    -fx-background-insets: 0;
+}
+
+.light-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-border-color: transparent transparent #e7d9c7 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-border-color: transparent transparent #594637 transparent;
+}
+
+.auction-room-view .bid-history-table .table-row-cell:empty,
+.auction-room-view .bid-history-table .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.main-page-view .status-toast {
+    -fx-pref-width: 420px;
+    -fx-max-width: 520px;
+    -fx-padding: 10 16;
+    -fx-background-color: #292524;
+    -fx-background-radius: 12px;
+    -fx-font-size: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(41, 37, 36, 0.22), 12, 0, 0, 3);
+    -fx-translate-y: -18px;
+    -fx-translate-x: -24px;
+}
+
+.light-theme.main-page-view .status-toast,
+.dark-theme.main-page-view .status-toast {
+    -fx-text-fill: #fff7ed;
+}
+
+.light-theme.main-page-view .status-toast {
+    -fx-background-color: #57534e;
+}
+
+.dark-theme.main-page-view .status-toast {
+    -fx-background-color: #292524;
+}
+
+.main-page-view .status-toast.toast-error {
+    -fx-background-color: #b91c1c;
+    -fx-text-fill: #ffffff;
+}
+
+.seller-products-view .split-pane-divider {
+    -fx-background-color: #fde68a;
+    -fx-padding: 0 2;
+}
+
+.light-theme.seller-products-view .seller-status-bar {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #fde68a transparent transparent transparent;
+    -fx-border-width: 1.5px 0 0 0;
+    -fx-padding: 10 20;
+}
+
+.dark-theme.seller-products-view .seller-status-bar {
+    -fx-background-color: #211a15;
+    -fx-border-color: rgba(253, 230, 138, 0.24) transparent transparent transparent;
+    -fx-border-width: 1.5px 0 0 0;
+    -fx-padding: 10 20;
+}
+
+.dark-theme.seller-products-view .split-pane-divider {
+    -fx-background-color: #594637;
+}
+
+.seller-products-view .btn-refresh {
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-padding: 0;
+    -fx-font-size: 20px;
+    -fx-font-weight: 700;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+}
+
+.light-theme.seller-products-view .table-view .table-row-cell:empty {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.seller-products-view .table-view .table-row-cell:empty {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.seller-products-view .table-view .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.seller-products-view .product-type-badge {
+    -fx-padding: 4 9;
+    -fx-background-radius: 99px;
+    -fx-font-size: 10px;
+    -fx-font-weight: 800;
+}
+
+.light-theme.seller-products-view .product-type-badge {
+    -fx-background-color: #f3e8ff;
+    -fx-text-fill: #7e22ce;
+}
+
+.dark-theme.seller-products-view .product-type-badge {
+    -fx-background-color: #3b2454;
+    -fx-text-fill: #d8b4fe;
+}
+
+.seller-products-view .btn-clear-form {
+    -fx-min-width: 34px;
+    -fx-pref-width: 34px;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #78716c;
+    -fx-font-size: 19px;
+    -fx-padding: 0;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-cursor: hand;
+}
+
+.light-theme.seller-products-view .btn-clear-form:hover {
+    -fx-background-color: #fff1df;
+    -fx-border-color: #fed7aa;
+    -fx-text-fill: #ff6b4a;
+}
+
+.dark-theme.seller-products-view .btn-clear-form {
+    -fx-text-fill: #c3b5a8;
+}
+
+.dark-theme.seller-products-view .btn-clear-form:hover {
+    -fx-background-color: #3b2e22;
+    -fx-border-color: #805332;
+    -fx-text-fill: #ff8a68;
+}
+
+/* Admin account management */
+.admin-users-view {
+    -fx-background-color: #f8fafc;
+}
+
+.admin-users-header {
+    -fx-padding: 14 24;
+}
+
+.admin-users-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: 800;
+}
+
+.admin-users-content {
+    -fx-background-color: transparent;
+}
+
+.admin-users-filters {
+    -fx-padding: 2 0 4 0;
+}
+
+.admin-users-count {
+    -fx-alignment: CENTER_RIGHT;
+    -fx-font-weight: 700;
+    -fx-padding: 0 0 0 4;
+    -fx-min-width: 180px;
+}
+
+.admin-users-table {
+    -fx-background-radius: 12px;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-table-cell-border-color: transparent;
+}
+
+.admin-users-table .column-header {
+    -fx-size: 42px;
+    -fx-font-weight: 700;
+    -fx-padding: 8 10;
+}
+
+.admin-users-table .table-row-cell {
+    -fx-cell-size: 48px;
+    -fx-background-insets: 0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.admin-users-table .table-cell {
+    -fx-alignment: CENTER;
+    -fx-padding: 7 12;
+    -fx-border-width: 0;
+}
+
+.admin-users-table .table-cell.admin-text-left {
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 7 12 7 16;
+}
+
+.admin-users-table .admin-protected-label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 12px;
+}
+
+.admin-users-table .table-row-cell:empty,
+.admin-users-table .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.admin-users-table .table-row-cell:empty {
+    -fx-background-insets: 0;
+}
+
+.admin-users-table .status-active,
+.admin-users-table .status-locked {
+    -fx-font-weight: 700;
+}
+
+.admin-users-table .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 10px;
+}
+
+.admin-users-table .scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+}
+
+.admin-users-table .scroll-bar:vertical .thumb {
+    -fx-background-radius: 99px;
+}
+
+.admin-confirm-content {
+    -fx-spacing: 10px;
+    -fx-padding: 4px 2px 6px 2px;
+}
+
+.admin-confirm-account {
+    -fx-font-weight: 700;
+}
+
+.light-theme.admin-users-view .admin-users-header {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #e2e8f0 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 18 30;
+}
+
+.light-theme.admin-users-view .admin-users-title {
+    -fx-text-fill: #0f172a;
+}
+
+.light-theme.admin-users-view .admin-users-count {
+    -fx-text-fill: #475569;
+}
+
+.light-theme.admin-users-view .admin-users-content {
+    -fx-padding: 22 30 24 30;
+}
+
+.light-theme.admin-users-view .admin-users-filters {
+    -fx-spacing: 14;
+    -fx-padding: 2 0 6 0;
+}
+
+.light-theme.admin-users-view .text-field,
+.light-theme.admin-users-view .combo-box {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #cbd5e1;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.light-theme.admin-users-view .text-field {
+    -fx-text-fill: #0f172a;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-padding: 9 12;
+}
+
+.light-theme.admin-users-view .combo-box .list-cell {
+    -fx-text-fill: #0f172a;
+}
+
+.light-theme.admin-users-view .admin-users-table {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #e2e8f0;
+}
+
+.light-theme.admin-users-view .admin-users-table .column-header-background {
+    -fx-background-color: #f8fafc;
+    -fx-border-color: transparent transparent #e2e8f0 transparent;
+}
+
+.light-theme.admin-users-view .admin-users-table .column-header {
+    -fx-background-color: transparent;
+    -fx-text-fill: #334155;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-row-cell {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #f1f5f9 transparent;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-row-cell:odd {
+    -fx-background-color: #fafbfc;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-row-cell:hover {
+    -fx-background-color: #fff7ed;
+}
+
+.light-theme.admin-users-view .admin-users-table .table-cell {
+    -fx-text-fill: #334155;
+}
+
+.light-theme.admin-users-view .admin-users-table .status-active {
+    -fx-text-fill: #15803d;
+}
+
+.light-theme.admin-users-view .admin-users-table .status-locked {
+    -fx-text-fill: #b91c1c;
+}
+
+.light-theme.admin-users-view .admin-users-table .scroll-bar:vertical .thumb {
+    -fx-background-color: #cbd5e1;
+}
+
+.dark-theme.admin-users-view {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.admin-users-view .admin-users-header,
+.dark-theme.admin-users-view .admin-users-content {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.admin-users-view .admin-users-header {
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 18 30;
+}
+
+.dark-theme.admin-users-view .admin-users-title {
+    -fx-text-fill: #f8fafc;
+}
+
+.dark-theme.admin-users-view .admin-users-count {
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.admin-users-view .admin-users-filters {
+    -fx-spacing: 14;
+    -fx-padding: 2 0 6 0;
+}
+
+.dark-theme.admin-users-view .text-field,
+.dark-theme.admin-users-view .combo-box {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #475569;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.dark-theme.admin-users-view .text-field {
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-highlight-fill: #2563eb;
+    -fx-highlight-text-fill: #ffffff;
+}
+
+.dark-theme.admin-users-view .combo-box .list-cell {
+    -fx-text-fill: #e2e8f0;
+}
+
+.dark-theme.admin-users-view .combo-box .list-view {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #475569;
+}
+
+.dark-theme.admin-users-view .combo-box .list-cell:hover {
+    -fx-background-color: #334155;
+}
+
+.dark-theme.admin-users-view .admin-users-table {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.admin-users-view .admin-users-table .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.admin-users-view .admin-users-table .column-header {
+    -fx-background-color: transparent;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell:odd {
+    -fx-background-color: #1b2638;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell:hover {
+    -fx-background-color: #263449;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-row-cell:selected {
+    -fx-background-color: #334155;
+}
+
+.dark-theme.admin-users-view .admin-users-table .table-cell {
+    -fx-text-fill: #e2e8f0;
+}
+
+.dark-theme.admin-users-view .admin-users-table .admin-protected-label {
+    -fx-text-fill: #64748b;
+}
+
+.dark-theme.admin-users-view .admin-users-table .status-active {
+    -fx-text-fill: #4ade80;
+}
+
+.dark-theme.admin-users-view .admin-users-table .status-locked {
+    -fx-text-fill: #fca5a5;
+}
+
+.dark-theme.admin-users-view .admin-users-table .scroll-bar:vertical .thumb {
+    -fx-background-color: #475569;
+}
+
+.dark-theme.admin-users-view .text-field:focused,
+.dark-theme.admin-users-view .combo-box:focused {
+    -fx-border-color: #ff8a68;
+    -fx-effect: dropshadow(gaussian, rgba(255, 107, 74, 0.24), 8, 0, 0, 0);
+}
+
+.light-theme.admin-users-view .btn-danger {
+    -fx-background-color: #fff1f0;
+    -fx-border-color: #fecaca;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #b91c1c;
+}
+
+.dark-theme.admin-users-view .btn-danger {
+    -fx-background-color: #3b1f1b;
+    -fx-border-color: #7f3027;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #fca5a5;
+}
+
+.admin-users-view .btn-danger:hover {
+    -fx-opacity: 0.82;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .admin-confirm-account {
+    -fx-font-size: 14px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .admin-confirm-account {
+    -fx-text-fill: #0f172a;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .admin-confirm-account {
+    -fx-text-fill: #f8fafc;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #e2e8f0;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-width: 0;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .header-panel,
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .content,
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .button-bar {
+    -fx-background-color: #ffffff;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .header-panel,
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .content,
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .button-bar {
+    -fx-background-color: #1e293b;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .header-panel {
+    -fx-padding: 20px 24px 10px 24px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .content {
+    -fx-padding: 8px 24px 20px 24px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog .button-bar {
+    -fx-padding: 8px 24px 20px 24px;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .button.admin-confirm-primary {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #d95539;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .button.admin-confirm-primary {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #c64a31;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.light-theme .button.admin-confirm-destructive {
+    -fx-background-color: #fee2e2;
+    -fx-border-color: #fecaca;
+    -fx-text-fill: #b91c1c;
+}
+
+.dialog-pane.auction-dialog.admin-confirm-dialog.dark-theme .button.admin-confirm-destructive {
+    -fx-background-color: #3b1f1b;
+    -fx-border-color: #7f3027;
+    -fx-text-fill: #fca5a5;
+}
+
+.seller-products-view .seller-inline-status {
+    -fx-font-size: 11px;
+    -fx-text-fill: #78716c;
+}
+
+.seller-products-view .btn-gold:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: #f1f5f9;
+    -fx-border-color: #e2e8f0;
+    -fx-border-width: 1px;
+    -fx-text-fill: #94a3b8;
+    -fx-effect: none;
+}
+
+.dark-theme.seller-products-view .btn-gold:disabled {
+    -fx-background-color: #38332f;
+    -fx-border-color: #514840;
+    -fx-text-fill: #a8a29e;
+}
+
+.auction-room-view .bid-entry-card,
+.auction-room-view .auction-result-card {
+    -fx-padding: 18px;
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-border-width: 1.5px;
+}
+
+.light-theme.auction-room-view .bid-entry-card,
+.light-theme.auction-room-view .auction-result-card {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #fde68a;
+}
+
+.dark-theme.auction-room-view .bid-entry-card,
+.dark-theme.auction-room-view .auction-result-card {
+    -fx-background-color: #2a211a;
+    -fx-border-color: rgba(253, 230, 138, 0.38);
+}
+
+.auction-room-view .auction-countdown {
+    -fx-font-size: 24px;
+    -fx-font-weight: 900;
+    -fx-padding: 2px 0;
+}
+
+.light-theme.auction-room-view .auction-countdown,
+.light-theme.auction-room-view .auction-result-heading {
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.auction-room-view .auction-countdown,
+.dark-theme.auction-room-view .auction-result-heading {
+    -fx-text-fill: #ffad87;
+}
+
+.auction-room-view .auction-result-heading {
+    -fx-font-size: 16px;
+    -fx-font-weight: 800;
+}
+
+.auction-room-view .live-indicator {
+    -fx-font-size: 11px;
+    -fx-font-weight: 800;
+    -fx-padding: 5px 9px;
+    -fx-background-radius: 99px;
+}
+
+.light-theme.auction-room-view .live-indicator {
+    -fx-background-color: #dcfce7;
+    -fx-text-fill: #166534;
+}
+
+.dark-theme.auction-room-view .live-indicator {
+    -fx-background-color: #173c2b;
+    -fx-text-fill: #86efac;
+}
+
+.light-theme.auction-room-view .live-indicator-ended {
+    -fx-background-color: #f1f5f9;
+    -fx-text-fill: #64748b;
+}
+
+.dark-theme.auction-room-view .live-indicator-ended {
+    -fx-background-color: #38332f;
+    -fx-text-fill: #c3b5a8;
+}
+
+.auction-room-view .history-icon {
+    -fx-text-fill: #ff6b4a;
+    -fx-font-size: 20px;
+}
+
+.light-theme.auction-room-view .btn-gold:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: #e2e8f0;
+    -fx-border-color: #cbd5e1;
+    -fx-text-fill: #64748b;
+    -fx-effect: none;
+}
+
+.dark-theme.auction-room-view .btn-gold:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: #38332f;
+    -fx-border-color: #514840;
+    -fx-text-fill: #a8a29e;
+    -fx-effect: none;
+}
+
+.light-theme.auction-room-view .table-view .table-row-cell:empty,
+.light-theme.auction-room-view .table-view .table-row-cell:empty .table-cell,
+.dark-theme.auction-room-view .table-view .table-row-cell:empty,
+.dark-theme.auction-room-view .table-view .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.light-theme.auction-room-view .table-view .leading-bid-row {
+    -fx-background-color: #fef3c7;
+    -fx-border-color: transparent transparent #fde68a transparent;
+}
+
+.light-theme.auction-room-view .table-view .leading-bid-row .table-cell {
+    -fx-text-fill: #78350f;
+}
+
+.dark-theme.auction-room-view .table-view .leading-bid-row {
+    -fx-background-color: #49371d;
+    -fx-border-color: transparent transparent #705322 transparent;
+}
+
+.dark-theme.auction-room-view .table-view .leading-bid-row .table-cell {
+    -fx-text-fill: #fde68a;
+}
+
+.auction-room-view .leading-bid-amount {
+    -fx-font-weight: 900;
+}
+
+.auction-room-view .room-header-badge {
+    -fx-cursor: default;
+}
+
+.auction-room-view .bid-history-panel {
+    -fx-padding: 14px;
+}
+
+.auction-room-view .bid-history-heading {
+    -fx-padding: 2px 4px 4px 4px;
+}
+
+.auction-room-view .bid-history-panel .table-cell {
+    -fx-padding: 10px 12px;
+}
+
+.auction-room-view .bid-history-panel .column-header {
+    -fx-padding: 10px 8px;
+}
+
+.auction-room-view .bid-history-panel .table-row-cell {
+    -fx-cell-size: 42px;
+}
+
+.auction-room-view .price-chart-panel {
+    -fx-padding: 12px 10px 8px 10px;
+    -fx-background-radius: 14px;
+    -fx-border-radius: 14px;
+    -fx-border-width: 1px;
+}
+
+.light-theme.auction-room-view .price-chart-panel {
+    -fx-background-color: #fffaf0;
+    -fx-border-color: #f5dfad;
+}
+
+.dark-theme.auction-room-view .price-chart-panel {
+    -fx-background-color: #211a15;
+    -fx-border-color: #594637;
+}
+
+.auction-room-view .price-chart-title {
+    -fx-font-size: 11px;
+    -fx-font-weight: 800;
+}
+
+.light-theme.auction-room-view .price-chart-title {
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme.auction-room-view .price-chart-title {
+    -fx-text-fill: #ffad87;
+}
+
+.auction-room-view .price-chart {
+    -fx-padding: 4px 8px 0 0;
+    -fx-background-color: transparent;
+}
+
+.auction-room-view .price-chart .chart-plot-background {
+    -fx-background-color: transparent;
+}
+
+.light-theme.auction-room-view .price-chart .chart-vertical-grid-lines,
+.light-theme.auction-room-view .price-chart .chart-horizontal-grid-lines {
+    -fx-stroke: #f1e7d5;
+}
+
+.dark-theme.auction-room-view .price-chart .chart-vertical-grid-lines,
+.dark-theme.auction-room-view .price-chart .chart-horizontal-grid-lines {
+    -fx-stroke: #45372b;
+}
+
+.auction-room-view .price-chart .chart-series-line {
+    -fx-stroke: #ff6b4a;
+    -fx-stroke-width: 2.5px;
+}
+
+.auction-room-view .price-chart .chart-line-symbol {
+    -fx-background-color: #ff6b4a, #fffefd;
+    -fx-background-radius: 6px;
+    -fx-padding: 4px;
+}
+
+.dark-theme.auction-room-view .price-chart .chart-line-symbol {
+    -fx-background-color: #ff8a68, #2a211a;
+}
+
+.light-theme.auction-room-view .price-chart .axis {
+    -fx-tick-label-fill: #78716c;
+}
+
+.dark-theme.auction-room-view .price-chart .axis {
+    -fx-tick-label-fill: #c3b5a8;
+}
+
+.auction-room-view .price-chart .axis-label {
+    -fx-font-size: 10px;
+}
+
+.auction-room-view .bid-increment-controls {
+    -fx-padding: 2px 0 0 0;
+}
+
+.auction-room-view .increment-field {
+    -fx-pref-width: 150px;
+    -fx-min-width: 100px;
+}
+
+.light-theme .btn-gold:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.dark-theme .btn-gold:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.light-theme .btn-secondary:hover,
+.light-theme .btn-theme-toggle:hover,
+.light-theme .btn-refresh:hover {
+    -fx-background-color: #ffedd5;
+    -fx-border-color: #fdba74;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme .btn-secondary:hover,
+.dark-theme .btn-theme-toggle:hover,
+.dark-theme .btn-refresh:hover {
+    -fx-background-color: #3b2e22;
+    -fx-border-color: #805332;
+    -fx-text-fill: #ffad87;
+}
+
+.light-theme .btn-logout {
+    -fx-background-color: #fff1f0;
+    -fx-border-color: #fecaca;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #b91c1c;
+    -fx-font-weight: 700;
+    -fx-cursor: hand;
+}
+
+.light-theme .btn-logout:hover {
+    -fx-background-color: #ffe4e6;
+    -fx-border-color: #fda4af;
+}
+
+.light-theme .btn-action-table {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #d95539;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+    -fx-cursor: hand;
+}
+
+.light-theme .btn-action-table:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.dark-theme .btn-logout {
+    -fx-background-color: #3b1f1b;
+    -fx-border-color: #7f3027;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #fca5a5;
+    -fx-font-weight: 700;
+    -fx-cursor: hand;
+}
+
+.dark-theme .btn-logout:hover {
+    -fx-background-color: #51251f;
+    -fx-border-color: #b94a3d;
+}
+
+.dark-theme .btn-action-table {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #c64a31;
+    -fx-border-radius: 99px;
+    -fx-background-radius: 99px;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+    -fx-cursor: hand;
+}
+
+.dark-theme .btn-action-table:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.dialog-pane.auction-dialog {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-width: 0;
+    -fx-padding: 8px 14px 14px 14px;
+}
+
+.dialog-pane.auction-dialog.light-theme {
+    -fx-background-color: #fffefd;
+}
+
+.dialog-pane.auction-dialog.dark-theme {
+    -fx-background-color: #0f172a;
+}
+
+.dialog-pane.auction-dialog .header-panel {
+    -fx-background-color: transparent;
+    -fx-padding: 14px 16px 8px 16px;
+}
+
+.dialog-pane.auction-dialog .header-panel .label {
+    -fx-font-size: 17px;
+    -fx-font-weight: 800;
+}
+
+.dialog-pane.auction-dialog .content {
+    -fx-padding: 6px 16px 14px 16px;
+    -fx-font-size: 13px;
+}
+
+.dialog-pane.auction-dialog .button-bar {
+    -fx-padding: 6px 16px 6px 16px;
+}
+
+.dialog-pane.auction-dialog.light-theme .label {
+    -fx-text-fill: #0f172a;
+}
+
+.dialog-pane.auction-dialog.dark-theme .label {
+    -fx-text-fill: #f8fafc;
+}
+
+.dialog-pane.auction-dialog .pay-dialog-card {
+    -fx-padding: 14px 16px;
+    -fx-background-radius: 12px;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+}
+
+.dialog-pane.auction-dialog.light-theme .pay-dialog-card {
+    -fx-background-color: #fff7ed;
+    -fx-border-color: #fed7aa;
+}
+
+.dialog-pane.auction-dialog.dark-theme .pay-dialog-card {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dialog-pane.auction-dialog .pay-dialog-product {
+    -fx-font-size: 15px;
+    -fx-font-weight: 800;
+}
+
+.dialog-pane.auction-dialog.light-theme .pay-dialog-meta,
+.dialog-pane.auction-dialog.light-theme .pay-dialog-note {
+    -fx-text-fill: #64748b;
+    -fx-font-size: 12px;
+}
+
+.dialog-pane.auction-dialog.dark-theme .pay-dialog-meta,
+.dialog-pane.auction-dialog.dark-theme .pay-dialog-note {
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 12px;
+}
+
+.dialog-pane.auction-dialog .pay-dialog-price {
+    -fx-font-size: 17px;
+    -fx-font-weight: 900;
+    -fx-text-fill: #f59e0b;
+}
+
+.dialog-pane.auction-dialog.light-theme .pay-dialog-price {
+    -fx-text-fill: #ea580c;
+}
+
+.dialog-pane.auction-dialog .text-field {
+    -fx-padding: 10px 12px;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+}
+
+.dialog-pane.auction-dialog.light-theme .text-field {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #fed7aa;
+    -fx-text-fill: #292524;
+    -fx-prompt-text-fill: #a8a29e;
+}
+
+.dialog-pane.auction-dialog.dark-theme .text-field {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+}
+
+.dialog-pane.auction-dialog .button {
+    -fx-padding: 9px 18px;
+    -fx-background-radius: 99px;
+    -fx-border-radius: 99px;
+    -fx-font-weight: 700;
+    -fx-cursor: hand;
+}
+
+.dialog-pane.auction-dialog.light-theme .button {
+    -fx-background-color: #f1f5f9;
+    -fx-border-color: #cbd5e1;
+    -fx-text-fill: #334155;
+}
+
+.dialog-pane.auction-dialog.dark-theme .button {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dialog-pane.auction-dialog.light-theme .button:hover {
+    -fx-background-color: #e2e8f0;
+}
+
+.dialog-pane.auction-dialog.dark-theme .button:hover {
+    -fx-background-color: #334155;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.light-theme .button:default,
+.dialog-pane.auction-dialog.dark-theme .button:default {
+    -fx-background-color: #ff6b4a;
+    -fx-border-color: #d95539;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.light-theme .button:default:hover,
+.dialog-pane.auction-dialog.dark-theme .button:default:hover {
+    -fx-background-color: #f45d3c;
+}
+
+.dialog-pane.auction-dialog.light-theme .button.dialog-danger-btn,
+.dialog-pane.auction-dialog.dark-theme .button.dialog-danger-btn {
+    -fx-background-color: #dc2626;
+    -fx-border-color: #b91c1c;
+    -fx-text-fill: #ffffff;
+}
+
+.dialog-pane.auction-dialog.light-theme .button.dialog-danger-btn:hover,
+.dialog-pane.auction-dialog.dark-theme .button.dialog-danger-btn:hover {
+    -fx-background-color: #b91c1c;
+}
+
+.light-theme.seller-products-view .btn-gold:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: #f1f5f9;
+    -fx-border-color: #e2e8f0;
+    -fx-text-fill: #94a3b8;
+    -fx-effect: none;
+}
+
+.dark-theme.seller-products-view .btn-gold:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: #38332f;
+    -fx-border-color: #514840;
+    -fx-text-fill: #a8a29e;
+    -fx-effect: none;
+}
+
+.dark-theme.auction-room-view {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.auction-room-view .info-card,
+.dark-theme.auction-room-view .stat-card,
+.dark-theme.auction-room-view .bid-history-panel,
+.dark-theme.auction-room-view .bid-entry-card,
+.dark-theme.auction-room-view .auction-result-card,
+.dark-theme.auction-room-view .price-chart-panel {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.auction-room-view .bid-history-table {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header {
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:odd {
+    -fx-background-color: #1b2638;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:hover {
+    -fx-background-color: #263449;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-cell {
+    -fx-border-width: 0;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:empty,
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:empty .table-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row {
+    -fx-background-color: #334155;
+    -fx-background-insets: 4 4 0 4;
+    -fx-background-radius: 8px 8px 0 0;
+    -fx-border-color: transparent transparent #475569 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row .table-cell {
+    -fx-text-fill: #fde68a;
+}
+
+.dark-theme.auction-room-view .text-field {
+    -fx-background-color: #1e293b;
+    -fx-text-fill: #f8fafc;
+    -fx-prompt-text-fill: #94a3b8;
+    -fx-border-color: #334155;
+}
+
+.dark-theme.auction-room-view .btn-secondary {
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.auction-room-view .btn-secondary:hover {
+    -fx-background-color: #334155;
+    -fx-border-color: #475569;
+    -fx-text-fill: #fdba74;
+}
+
+.dark-theme.auction-room-view .live-indicator-ended {
+    -fx-background-color: #334155;
+    -fx-text-fill: #cbd5e1;
+}
+
+.dark-theme.auction-room-view .btn-gold:disabled {
+    -fx-background-color: #334155;
+    -fx-border-color: #475569;
+    -fx-text-fill: #94a3b8;
+}
+
+.dark-theme.auction-room-view .price-chart .chart-vertical-grid-lines,
+.dark-theme.auction-room-view .price-chart .chart-horizontal-grid-lines {
+    -fx-stroke: #334155;
+}
+
+.dark-theme.auction-room-view .price-chart .chart-line-symbol {
+    -fx-background-color: #ff8a68, #1e293b;
+}
+
+.dark-theme.auction-room-view .price-chart .axis {
+    -fx-tick-label-fill: #cbd5e1;
+}
+
+.dark-theme.auction-room-view .bid-history-table {
+    -fx-background-color: #0f172a;
+    -fx-border-color: #334155;
+    -fx-table-cell-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header-background {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-background-radius: 18px 18px 0 0;
+    -fx-background-insets: 0;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header,
+.dark-theme.auction-room-view .bid-history-table .filler {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+}
+
+.dark-theme.auction-room-view .bid-history-table .column-header .label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-weight: 700;
+}
+
+.dark-theme.auction-room-view .bid-history-table .virtual-flow,
+.dark-theme.auction-room-view .bid-history-table .virtual-flow .clipped-container,
+.dark-theme.auction-room-view .bid-history-table .virtual-flow .sheet {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell {
+    -fx-background-color: #1e293b;
+    -fx-border-color: transparent transparent #334155 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-insets: 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-row-cell:odd {
+    -fx-background-color: #0f172a;
+}
+
+.dark-theme.auction-room-view .bid-history-table .table-cell {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row {
+    -fx-background-color: #1e3a8a;
+    -fx-background-insets: 4 4 0 4;
+    -fx-background-radius: 8px 8px 0 0;
+    -fx-border-color: transparent transparent #334155 transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .leading-bid-row .table-cell {
+    -fx-text-fill: #fb923c;
+    -fx-font-weight: 700;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar:vertical,
+.dark-theme.auction-room-view .bid-history-table .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .track {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .thumb {
+    -fx-background-color: #334155;
+    -fx-background-radius: 8px;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .increment-button,
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .increment-arrow,
+.dark-theme.auction-room-view .bid-history-table .scroll-bar .decrement-arrow {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+/* ==========================================================================
+   SỬA MÀU DANH SÁCH XỔ XUỐNG CỦA COMBO-BOX (TRÁNH CHỮ TRẮNG TRÊN NỀN TRẮNG)
+   ========================================================================== */
+.light-theme .combo-box-popup .list-view {
+    -fx-background-color: #fffefd;
+    -fx-border-color: #e7d9c7;
+}
+
+.light-theme .combo-box-popup .list-view .list-cell {
+    -fx-background-color: #fffefd;
+    -fx-text-fill: #292524;
+}
+
+.light-theme .combo-box-popup .list-view .list-cell:filled:hover,
+.light-theme .combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: #ffedd5;
+    -fx-text-fill: #9a3412;
+}
+
+.dark-theme .combo-box-popup .list-view {
+    -fx-background-color: #211a15;
+    -fx-border-color: #594637;
+}
+
+.dark-theme .combo-box-popup .list-view .list-cell {
+    -fx-background-color: #211a15;
+    -fx-text-fill: #fff7ed;
+}
+
+.dark-theme .combo-box-popup .list-view .list-cell:filled:hover,
+.dark-theme .combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: #ff6b4a;
+    -fx-text-fill: #ffffff;
 }

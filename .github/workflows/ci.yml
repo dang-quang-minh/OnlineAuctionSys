@@ -27,12 +27,19 @@ jobs:
       - name: Build, Test, Checkstyle & JaCoCo Verify
         run: ./mvnw clean verify
 
+      - name: Upload standalone auction server
+        uses: actions/upload-artifact@v4
+        with:
+          name: auction-server
+          path: auction-server/target/auction-server.jar
+          if-no-files-found: error
+
       - name: Upload JaCoCo Coverage Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jacoco-reports
           path: |
-            auction-cilent/target/site/jacoco/
+            auction-client/target/site/jacoco/
             auction-common/target/site/jacoco/
             auction-server/target/site/jacoco/
