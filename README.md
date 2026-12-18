@@ -104,7 +104,7 @@ Mỗi gói tin `NetworkMessage` truyền qua TCP Socket là **đúng 1 dòng JSO
 - Tạo phiên đấu giá thống nhất dùng `CREATE_AUCTION` với `CreateAuctionRequestDTO(productId, durationMinutes)` (tính bằng phút) và phản hồi `CREATE_AUCTION_RESULT` với `ProductResultDTO(auctionId, success, message)`.
 
 ### Sơ đồ lớp tổng hợp (UML)
-[![Sơ đồ lớp UML tổng hợp](S%C6%A1%20%C4%91%E1%BB%93%20l%E1%BB%9Bp%20v%C3%A0%20ph%C3%A2n%20c%C3%B4ng%20c%C3%B4ng%20vi%E1%BB%87c/UML-tong-hop.png)](S%C6%A1%20%C4%91%E1%BB%93%20l%E1%BB%9Bp%20v%C3%A0%20ph%C3%A2n%20c%C3%B4ng%20c%C3%B4ng%20vi%E1%BB%87c/UML-tong-hop.png)
+[![Sơ đồ lớp UML tổng hợp](Thông%20tin%20thêm%20về%20dự%20án/UML-tong-hop.png)](Thông%20tin%20thêm%20về%20dự%20án/UML-tong-hop.png)
 
 ---
 
@@ -220,11 +220,4 @@ Mở `auction-client/src/main/java/com/auction/app/client/Launcher.java` và b�
 
 ## 6. Video demo
 
-> *(Đang cập nhật — thay link YouTube hoặc Google Drive công khai vào dòng dưới sau khi quay xong)*
->
-> **Link video demo (4–6 phút):** `[Chèn link video demo tại đây]`
-
-Nội dung video demo dự kiến gồm:
-1. Khởi động Server (`ServerLauncher`) và mở đồng thời nhiều cửa sổ Client (`ADMIN`, `SELLER`, `BIDDER 1`, `BIDDER 2`).
-2. Luồng nghiệp vụ chính: đăng ký/đăng nhập, Seller CRUD sản phẩm & mở phiên, Bidder đặt giá realtime, chốt phiên & thanh toán, Admin quản lý/khóa tài khoản và hủy phiên.
-3. Các tình huống kỹ thuật trọng tâm: xử lý lỗi/ngoại lệ (đặt giá thấp hơn giá hiện tại, trùng mức giá, thao tác khi tài khoản bị khóa, sửa sản phẩm đang đấu giá), **Concurrent Bidding**, **Realtime Update**, **Anti-sniping (+30s)**, **Biểu đồ giá `LineChart`** và tắt/mở lại Server kiểm chứng lưu trữ bền vững **SQLite**.
+> **Link video demo (4–6 phút):** [Youtube](https://youtu.be/DV_FFo109hc?si=nLl_CwYgy0bVbN_N)
