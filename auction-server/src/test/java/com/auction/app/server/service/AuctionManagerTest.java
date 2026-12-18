@@ -14,6 +14,7 @@ import com.auction.app.common.model.Auction;
 import com.auction.app.common.model.AuctionStatus;
 import com.auction.app.common.model.Bid;
 import com.auction.app.common.model.product.Art;
+import com.auction.app.common.model.user.Bidder;
 import com.auction.app.common.model.user.Seller;
 import com.auction.app.common.observer.Observer;
 import com.auction.app.server.repository.AuctionDataSnapshot;
@@ -50,6 +51,7 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -888,6 +890,56 @@ class AuctionManagerTest {
 
         assertTrue(manager.isProductUnavailableForAuction("P-AVAIL"));
         assertEquals("Đã lên sàn", manager.getProductListingStatus("P-AVAIL"));
+    }
+
+    @Test
+    void registeredBidderUsernamePopulatesBidDetailAndEndDtos() throws Exception {
+        assertNull(manager.resolveUsername(null));
+        assertNull(manager.resolveUsername(" "));
+        assertNull(manager.resolveUsername("UNKNOWN"));
+
+        Instant deadline = Instant.now().plusSeconds(120);
+        Seller seller = new Seller("S-NAME", "seller_name", "pass", "s@test.com");
+        Bidder bidder = new Bidder("BID-9001", "cr7_bidder", "pass", "b@test.com");
+
+        Auction auction = new Auction(
+                "A-NAME", new Art("P-NAME", "S-NAME", "Tranh", 100, "Artist"), seller, deadline);
+        auction.start();
+
+        try (AuctionManager liveManager = new AuctionManager(
+                mock(ScheduledExecutorService.class), Clock.fixed(deadline.minusSeconds(60), ZoneOffset.UTC))) {
+            liveManager.registerUser(seller);
+            liveManager.registerUser(bidder);
+            liveManager.createAuction(auction);
+
+            BidDTO bidDto = liveManager.processBid("A-NAME", new BidRequestDTO("A-NAME", "BID-9001", 150));
+            assertEquals("cr7_bidder", bidDto.bidderUsername());
+            assertEquals("cr7_bidder", bidDto.displayBidder());
+
+            AuctionDetailDTO detail = new AuctionHandler(liveManager).getAuctionDetail("A-NAME");
+            assertEquals("cr7_bidder", detail.auction().winnerUsername());
+            assertEquals("cr7_bidder", detail.auction().displayWinner());
+            assertEquals("cr7_bidder", detail.bids().get(0).bidderUsername());
+        }
+
+        ScheduledExecutorService endScheduler = mock(ScheduledExecutorService.class);
+        try (AuctionManager endManager = new AuctionManager(
+                endScheduler, Clock.fixed(deadline.plusSeconds(10), ZoneOffset.UTC))) {
+            endManager.registerUser(bidder);
+            Observer observer = mock(Observer.class);
+            endManager.registerObserver(observer);
+            endManager.createAuction(auction);
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            verify(endScheduler).schedule(task.capture(), eq(0L), eq(TimeUnit.NANOSECONDS));
+            task.getValue().run();
+
+            ArgumentCaptor<NetworkMessage> msg = ArgumentCaptor.forClass(NetworkMessage.class);
+            verify(observer).update(msg.capture());
+            AuctionEndDTO endDto = (AuctionEndDTO) msg.getValue().getPayload();
+            assertEquals("BID-9001", endDto.winnerBidderId());
+            assertEquals("cr7_bidder", endDto.winnerUsername());
+            assertEquals("cr7_bidder", endDto.displayWinner());
+        }
     }
 
     private Auction auction(String auctionId, AuctionStatus status) {

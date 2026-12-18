@@ -37,7 +37,7 @@ public class HelloApplication extends Application {
         // 4. Thiết lập tiêu đề cửa sổ,
         // biểu tượng ứng dụng trên thanh tác vụ (Taskbar/Titlebar)
         // và kích thước tối thiểu để giao diện không bị vỡ bố cục.
-        stage.setTitle("Đấu giá nhanh gọn");
+        stage.setTitle("OutOfMoneyError");
         stage.getIcons().add(createApplicationIcon());
         stage.setScene(scene);
         stage.setMinWidth(960);

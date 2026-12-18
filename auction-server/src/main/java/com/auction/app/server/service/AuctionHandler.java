@@ -138,7 +138,8 @@ public final class AuctionHandler {
                 product instanceof Vehicle vehicle ? vehicle.getManufacturingYear() : null);
         List<BidDTO> bids = state.bids().stream()
                 .map(bid -> new BidDTO(bid.getBidId(), auctionId,
-                        bid.getBidderId(), bid.getAmount(), bid.getBidTime()))
+                        bid.getBidderId(), bid.getAmount(), bid.getBidTime(),
+                        manager.resolveUsername(bid.getBidderId())))
                 .toList();
         return new AuctionDetailDTO(summary(auction, state), productDetail, auction.getSeller().getUsername(), bids);
     }
@@ -162,9 +163,16 @@ public final class AuctionHandler {
                 .toList();
     }
 
-    private static AuctionDTO summary(Auction auction, Auction.State state) {
-        return new AuctionDTO(auction.getAuctionId(), auction.getProduct().getName(), state.currentPrice(),
-                state.status(), state.endsAt(), state.winnerBidderId(), state.bids().size());
+    private AuctionDTO summary(Auction auction, Auction.State state) {
+        return new AuctionDTO(
+                auction.getAuctionId(),
+                auction.getProduct().getName(),
+                state.currentPrice(),
+                state.status(),
+                state.endsAt(),
+                state.winnerBidderId(),
+                state.bids().size(),
+                manager.resolveUsername(state.winnerBidderId()));
     }
 
     private static void requireUserId(String userId) {

@@ -371,14 +371,16 @@ public final class ServerNetwork implements AutoCloseable {
         ArrayList<AuctionDTO> result = new ArrayList<>();
 
         for (Auction auction : manager.getVisibleAuctions().values()) {
+            String winnerBidderId = auction.getWinnerBidderId();
             result.add(new AuctionDTO(
                     auction.getAuctionId(),
                     auction.getProduct().getName(),
                     auction.getCurrentPrice(),
                     auction.getStatus(),
                     auction.getEndsAt(),
-                    auction.getWinnerBidderId(),
-                    auction.getBidHistory().size()));
+                    winnerBidderId,
+                    auction.getBidHistory().size(),
+                    manager.resolveUsername(winnerBidderId)));
         }
 
         return result;

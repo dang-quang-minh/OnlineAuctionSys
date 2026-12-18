@@ -22,7 +22,7 @@
             <VBox spacing="2">
                 <HBox alignment="CENTER_LEFT" spacing="6">
                     <Label style="-fx-font-size: 19px; -fx-font-weight: 900; -fx-text-fill: #f59e0b;" text="🏛" />
-                    <Label styleClass="header-brand-title" text="ĐẤU GIÁ NHANH GỌN" />
+                    <Label styleClass="header-brand-title" text="OutOfMoneyError" />
                 </HBox>
                 <Label styleClass="text-muted" style="-fx-font-size: 11px;"
                        text="Sàn giao dịch &amp; đấu giá trực tiếp theo thời gian thực" />

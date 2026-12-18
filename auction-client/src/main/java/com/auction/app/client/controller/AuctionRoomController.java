@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Objects;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -235,7 +236,7 @@ public class AuctionRoomController {
         boolean bidder = "BIDDER".equalsIgnoreCase(ClientSession.getInstance().getCurrentUserRole());
         updateSessionControls();
         if (ended) {
-            showResult(auction.getWinnerBidderId(), currentPrice);
+            showResult(auction.getWinnerDisplay(), currentPrice);
         }
         updateBidButton();
         if (!bidder) {
@@ -253,7 +254,7 @@ public class AuctionRoomController {
                 running = false;
                 statusLabel.setText("Đã kết thúc");
                 updatePrice(result.finalPrice());
-                showResult(result.winnerBidderId(), result.finalPrice());
+                showResult(result.displayWinner(), result.finalPrice());
                 updateSessionControls();
                 updateBidButton();
                 if (deadlineTimer != null) {
@@ -315,7 +316,8 @@ public class AuctionRoomController {
                 && latestEndsAt.isAfter(previousEndsAt);
         boolean endsAtChanged = latestEndsAt != null && !latestEndsAt.equals(previousEndsAt);
         boolean statusChanged = latestStatus != null && !latestStatus.equals(auction.getStatus());
-        if (endsAtChanged || statusChanged) {
+        boolean winnerChanged = !Objects.equals(detail.auction().winnerUsername(), auction.getWinnerUsername());
+        if (endsAtChanged || statusChanged || winnerChanged) {
             auction = new AuctionViewData(
                     auction.getAuctionId(),
                     auction.getProductName(),
@@ -326,7 +328,8 @@ public class AuctionRoomController {
                     latestEndsAt != null ? latestEndsAt : previousEndsAt,
                     latestStatus,
                     auction.getDescription(),
-                    detail.auction().winnerBidderId());
+                    detail.auction().winnerBidderId(),
+                    detail.auction().winnerUsername());
             endLabel.setText("Kết thúc: " + auction.getEndTime());
         }
         updatePrice(detail.auction().currentPrice());
@@ -336,7 +339,7 @@ public class AuctionRoomController {
             ended = isTerminalStatus(detail.auction().status().name());
             if (ended) {
                 running = false;
-                showResult(detail.auction().winnerBidderId(), detail.auction().currentPrice());
+                showResult(detail.auction().displayWinner(), detail.auction().currentPrice());
                 if (deadlineTimer != null) {
                     deadlineTimer.stop();
                 }
@@ -349,6 +352,8 @@ public class AuctionRoomController {
             }
             updateSessionControls();
             updateBidButton();
+        } else {
+            showResult(detail.auction().displayWinner(), detail.auction().currentPrice());
         }
         if (sellerLabel != null && detail.sellerUsername() != null && !detail.sellerUsername().isBlank()) {
             sellerLabel.setText("Người bán: " + detail.sellerUsername());
@@ -419,7 +424,7 @@ public class AuctionRoomController {
             var bid = sortedBids.get(index);
             bidHistoryList.add(new BidEntry(
                         bid.bidTime() == null ? "--:--:--" : TIME_FORMATTER.format(bid.bidTime()),
-                        bid.bidderId(), formatPrice(bid.amount()), index == 0));
+                        bid.displayBidder(), formatPrice(bid.amount()), index == 0));
         }
         if (startingPrice != null && !startingPrice.isBlank() && !"—".equals(startingPrice)) {
             bidHistoryList.add(new BidEntry("--:--:--", "Khởi điểm", startingPrice, false));

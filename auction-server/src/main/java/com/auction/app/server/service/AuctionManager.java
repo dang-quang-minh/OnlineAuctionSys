@@ -96,6 +96,15 @@ public final class AuctionManager implements Subject, AutoCloseable {
         return users.get(Objects.requireNonNull(id, "id"));
     }
 
+    /** Tra tên đăng nhập từ mã người dùng đã đăng ký trong manager (trả về null nếu chưa có). */
+    public String resolveUsername(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return null;
+        }
+        User user = users.get(userId);
+        return user != null ? user.getUsername() : null;
+    }
+
     /**
      * Đăng ký phiên và lịch đóng; không ghi đè phiên có cùng ID.
      */
@@ -260,7 +269,12 @@ public final class AuctionManager implements Subject, AutoCloseable {
             Instant previousDeadline = auction.getEndsAt();
             Bid bid = auction.placeBid(request.amount(), request.bidderId(), clock);
             result = new BidDTO(
-                    bid.getBidId(), auctionId, bid.getBidderId(), bid.getAmount(), bid.getBidTime());
+                    bid.getBidId(),
+                    auctionId,
+                    bid.getBidderId(),
+                    bid.getAmount(),
+                    bid.getBidTime(),
+                    resolveUsername(bid.getBidderId()));
             NetworkMessage newBid = new NetworkMessage(NetworkMessage.NEW_BID, result);
             pending = previousDeadline.equals(auction.getEndsAt())
                     ? new PendingEvent(newBid)
@@ -420,11 +434,13 @@ public final class AuctionManager implements Subject, AutoCloseable {
             if (newStatus == AuctionStatus.FINISHED) {
                 // Có người thắng -> lập lịch tự động hủy sau 1 phút nếu người dùng không bấm Thanh toán.
                 schedulePaymentTimeout(auction);
+                String winnerBidderId = auction.getWinnerBidderId();
                 AuctionEndDTO result = new AuctionEndDTO(
                         auction.getAuctionId(),
-                        auction.getWinnerBidderId(),
+                        winnerBidderId,
                         auction.getCurrentPrice(),
-                        now);
+                        now,
+                        resolveUsername(winnerBidderId));
                 pending = new PendingEvent(
                         new NetworkMessage(NetworkMessage.AUCTION_ENDED, result));
             } else {

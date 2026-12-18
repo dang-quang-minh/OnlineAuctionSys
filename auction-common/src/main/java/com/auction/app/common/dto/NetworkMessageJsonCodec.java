@@ -152,7 +152,8 @@ public final class NetworkMessageJsonCodec {
                     "status", dto.status() == null ? null : dto.status().name(),
                     "endsAt", dto.endsAt() == null ? null : dto.endsAt().toString(),
                     "winnerBidderId", dto.winnerBidderId(),
-                    "bidCount", dto.bidCount());
+                    "bidCount", dto.bidCount(),
+                    "winnerUsername", dto.winnerUsername());
         }
         if (value instanceof AuctionDetailDTO dto) {
             return mapOf(
@@ -175,7 +176,8 @@ public final class NetworkMessageJsonCodec {
                     "auctionId", dto.auctionId(),
                     "winnerBidderId", dto.winnerBidderId(),
                     "finalPrice", dto.finalPrice(),
-                    "endedAt", dto.endedAt() == null ? null : dto.endedAt().toString());
+                    "endedAt", dto.endedAt() == null ? null : dto.endedAt().toString(),
+                    "winnerUsername", dto.winnerUsername());
         }
         if (value instanceof BidRequestDTO dto) {
             return mapOf(
@@ -189,7 +191,8 @@ public final class NetworkMessageJsonCodec {
                     "auctionId", dto.auctionId(),
                     "bidderId", dto.bidderId(),
                     "amount", dto.amount(),
-                    "bidTime", dto.bidTime() == null ? null : dto.bidTime().toString());
+                    "bidTime", dto.bidTime() == null ? null : dto.bidTime().toString(),
+                    "bidderUsername", dto.bidderUsername());
         }
         // Nhóm DTO danh mục sản phẩm.
         if (value instanceof ProductInputDTO dto) {
@@ -346,7 +349,8 @@ public final class NetworkMessageJsonCodec {
                 optionalStatus(obj, "status", context),
                 optionalInstant(obj, "endsAt", context),
                 optionalString(obj, "winnerBidderId", context),
-                bidCount == null ? 0 : bidCount);
+                bidCount == null ? 0 : bidCount,
+                optionalString(obj, "winnerUsername", context));
     }
 
     private static AuctionDetailDTO decodeAuctionDetail(Object raw, String type) {
@@ -380,7 +384,8 @@ public final class NetworkMessageJsonCodec {
                 optionalString(obj, "auctionId", context),
                 optionalString(obj, "bidderId", context),
                 requireDouble(obj, "amount", context),
-                optionalInstant(obj, "bidTime", context));
+                optionalInstant(obj, "bidTime", context),
+                optionalString(obj, "bidderUsername", context));
     }
 
     private static AuctionEndDTO decodeAuctionEnd(Object raw, String type) {
@@ -389,7 +394,8 @@ public final class NetworkMessageJsonCodec {
                 optionalString(obj, "auctionId", type),
                 optionalString(obj, "winnerBidderId", type),
                 requireDouble(obj, "finalPrice", type),
-                optionalInstant(obj, "endedAt", type));
+                optionalInstant(obj, "endedAt", type),
+                optionalString(obj, "winnerUsername", type));
     }
 
     private static ArrayList<ProductDetailDTO> decodeProductList(Object raw, String type) {

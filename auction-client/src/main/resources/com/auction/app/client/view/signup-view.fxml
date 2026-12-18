@@ -19,14 +19,14 @@
         <!-- 2/3 BÊN TRÁI: THÔNG TIN HỆ THỐNG VÀ QUYỀN LỢI TÀI KHOẢN -->
         <VBox prefWidth="620.0" styleClass="info-panel-2-3" spacing="22" HBox.hgrow="ALWAYS">
             <HBox alignment="CENTER_LEFT">
-                <Label styleClass="gold-badge" text="★ ĐẤU GIÁ NHANH GỌN" />
+                <Label styleClass="gold-badge" text="★ OutOfMoneyError" />
                 <Region HBox.hgrow="ALWAYS" />
                 <Button mnemonicParsing="false" onAction="#handleToggleTheme"
                         styleClass="btn-theme-toggle" text="🌓 Chuyển Giao Diện" />
             </HBox>
 
             <VBox spacing="6">
-                <Label styleClass="app-title" text="ĐẤU GIÁ NHANH GỌN" />
+                <Label styleClass="app-title" text="OutOfMoneyError" />
                 <Label styleClass="text-muted"
                        text="Đăng ký tài khoản nhanh chóng để bắt đầu tham gia săn hàng hoặc đăng bán." />
             </VBox>

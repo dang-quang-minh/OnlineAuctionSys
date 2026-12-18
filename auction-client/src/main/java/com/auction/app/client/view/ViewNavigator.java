@@ -24,7 +24,7 @@ public final class ViewNavigator {
         Object loaded = loader.load();
 
         Stage stage = (Stage) source.getScene().getWindow();
-        stage.setTitle("Đấu giá nhanh gọn");
+        stage.setTitle("OutOfMoneyError");
 
         // Các màn hình Auth (login, signup) khai báo thẻ gốc là <Scene> kích thước cố định
         if (loaded instanceof Scene loadedScene) {

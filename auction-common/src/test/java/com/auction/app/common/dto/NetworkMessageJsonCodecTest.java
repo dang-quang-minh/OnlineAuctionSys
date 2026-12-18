@@ -60,10 +60,12 @@ class NetworkMessageJsonCodecTest {
 
         AuctionDTO auction = new AuctionDTO(
                 "AUC-001", "Tranh \"Mùa Thu\" \\ Việt Nam", 1_500_000.5,
-                AuctionStatus.RUNNING, endsAt, "BID-1001", 5);
+                AuctionStatus.RUNNING, endsAt, "BID-1001", 5, "bidder_one");
         ProductDetailDTO product = new ProductDetailDTO(
                 "PRD-1", "SEL-1", "VEHICLE", "Xe cổ\n1968", 500_000.0, null, null, 1968);
-        BidDTO bid = new BidDTO("BID-99", "AUC-001", "BID-1001", 1_500_000.5, bidTime);
+        BidDTO bid = new BidDTO("BID-99", "AUC-001", "BID-1001", 1_500_000.5, bidTime, "bidder_one");
+        assertEquals("bidder_one", auction.displayWinner());
+        assertEquals("bidder_one", bid.displayBidder());
 
         assertRoundTrip(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REQUEST"));
         assertRoundTrip(new NetworkMessage(NetworkMessage.AUCTION_LIST, "REFRESH"));
@@ -82,7 +84,11 @@ class NetworkMessageJsonCodecTest {
         assertRoundTrip(new NetworkMessage(NetworkMessage.NEW_BID, "test-event"));
         assertRoundTrip(new NetworkMessage(
                 NetworkMessage.AUCTION_ENDED,
-                new AuctionEndDTO("AUC-001", null, 1_500_000.5, endsAt)));
+                new AuctionEndDTO("AUC-001", "BID-1001", 1_500_000.5, endsAt, "bidder_one")));
+        assertEquals("bidder_one",
+                new AuctionEndDTO("AUC-001", "BID-1001", 1_500_000.5, endsAt, "bidder_one").displayWinner());
+        assertEquals("BID-1001",
+                new AuctionEndDTO("AUC-001", "BID-1001", 1_500_000.5, endsAt).displayWinner());
 
         assertRoundTrip(new NetworkMessage(NetworkMessage.PRODUCT_LIST, ""));
         assertRoundTrip(new NetworkMessage(
